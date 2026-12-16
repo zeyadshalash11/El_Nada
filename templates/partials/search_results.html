@@ -1,0 +1,104 @@
+{% if results %}
+    <div class="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 flex items-center justify-between">
+        <span>Found {{ results|length }} Result(s)</span>
+        <span class="text-[9px] text-oil-600 font-normal">Click to navigate</span>
+    </div>
+    <div class="space-y-1 mt-1 max-h-96 overflow-y-auto">
+        {% for item in results %}
+        <a href="{{ item.url }}"
+           class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 transition-colors group">
+            <div class="flex items-center gap-3 overflow-hidden">
+                <span class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 group-hover:bg-oil-50 transition-colors">
+                    <i data-lucide="{{ item.icon }}" class="w-4 h-4 text-slate-600 group-hover:text-oil-600"></i>
+                </span>
+                <div class="truncate">
+                    <span class="font-bold text-slate-800 text-xs block group-hover:text-oilred-600 truncate">
+                        {{ item.title }}
+                    </span>
+                    <span class="text-[11px] text-slate-400 block truncate font-mono">
+                        {{ item.subtitle }}
+                    </span>
+                </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ml-2 {{ item.badge_color }}">
+                {{ item.category }}
+            </span>
+        </a>
+        {% endfor %}
+    </div>
+{% elif query and query|length >= 2 %}
+    <div class="p-8 text-center text-slate-400">
+        <i data-lucide="search-x" class="w-8 h-8 mx-auto text-slate-300 mb-2"></i>
+        <p class="font-bold text-xs text-slate-700">No records found matching "{{ query }}"</p>
+        <p class="text-[11px] text-slate-400 mt-1">Try searching by tool serial #, contract #, SKU, or driver name.</p>
+    </div>
+{% else %}
+    <div class="p-4 text-xs text-slate-500 space-y-2">
+        <div class="font-semibold uppercase tracking-wider text-[10px] text-slate-400 mb-2">Quick Navigation Shortcuts</div>
+        <a href="{% url 'inventory_supplies:item_list' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="boxes" class="w-4 h-4 text-emerald-600"></i> General Store Inventory Catalog</span>
+            <span class="text-[10px] text-slate-400">Store</span>
+        </a>
+        <a href="{% url 'drilling_rentals:contract_list' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="file-text" class="w-4 h-4 text-oilred-600"></i> Rig Rental Contracts</span>
+            <span class="text-[10px] text-slate-400">Rentals</span>
+        </a>
+        <a href="{% url 'drilling_rentals:tool_list' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="wrench" class="w-4 h-4 text-oil-500"></i> Tool Fleet Registry</span>
+            <span class="text-[10px] text-slate-400">Rentals</span>
+        </a>
+        <a href="{% url 'logistics_freight:shipment_list' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="anchor" class="w-4 h-4 text-oil-500"></i> Free Zone Port Shipments</span>
+            <span class="text-[10px] text-slate-400">Logistics</span>
+        </a>
+        <a href="{% url 'logistics_freight:manifest_list' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="truck" class="w-4 h-4 text-oilgold-500"></i> Overland Field Dispatches</span>
+            <span class="text-[10px] text-slate-400">Logistics</span>
+        </a>
+        <a href="{% url 'inventory_supplies:item_list' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="plus-square" class="w-4 h-4 text-emerald-600"></i> Inventory Items &amp; Catalog</span>
+            <span class="text-[10px] text-slate-400">Store</span>
+        </a>
+        {% if request.user.is_staff %}
+        <a href="/admin/accounts/user/add/" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4 text-oil-500"></i> Create System User</span>
+            <span class="text-[10px] text-slate-400">Accounts</span>
+        </a>
+        <a href="/admin/core/branch/add/" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="git-branch" class="w-4 h-4 text-oil-500"></i> Register New Branch</span>
+            <span class="text-[10px] text-slate-400">Core</span>
+        </a>
+        {% endif %}
+        <div class="font-semibold uppercase tracking-wider text-[10px] text-slate-400 mt-2 mb-1">Financial Management</div>
+        <a href="{% url 'finance:dashboard' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="layout-grid" class="w-4 h-4 text-oil-500"></i> Finance Command Overview</span>
+            <span class="text-[10px] text-slate-400">Finance</span>
+        </a>
+        <a href="{% url 'core:contract_list' %}" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="clipboard-check" class="w-4 h-4 text-oil-500"></i> Contract Rate Schedules & Scope</span>
+            <span class="text-[10px] text-slate-400">Finance</span>
+        </a>
+        {% if request.user.is_staff %}
+        <a href="/admin/finance/clientinvoice/" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="receipt" class="w-4 h-4 text-oilred-600"></i> Client Invoices & Billing</span>
+            <span class="text-[10px] text-slate-400">Finance</span>
+        </a>
+        <a href="/admin/finance/supplierbill/" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="credit-card" class="w-4 h-4 text-oil-500"></i> Supplier Accounts Payable</span>
+            <span class="text-[10px] text-slate-400">Finance</span>
+        </a>
+        <a href="/admin/finance/backtobackdeal/" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="scale" class="w-4 h-4 text-oilgold-600"></i> Back-to-Back Deals & Profitability</span>
+            <span class="text-[10px] text-slate-400">Finance</span>
+        </a>
+        <a href="/admin/finance/custodyliquidation/" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="banknote" class="w-4 h-4 text-emerald-600"></i> Site Custody Liquidation (تصفية العهدة)</span>
+            <span class="text-[10px] text-slate-400">Finance</span>
+        </a>
+        <a href="/admin/finance/passthroughsupply/" class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 text-slate-700">
+            <span class="flex items-center gap-2"><i data-lucide="truck" class="w-4 h-4 text-oil-500"></i> Pass-Through Direct Supply (Drop-Ship)</span>
+            <span class="text-[10px] text-slate-400">Finance</span>
+        </a>
+        {% endif %}
+    </div>
+{% endif %}

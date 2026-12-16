@@ -1,0 +1,32 @@
+# Python
+*.py[cod]
+__pycache__/
+*.so
+.Python
+env/
+.venv/
+venv/
+ENV/
+
+# Django
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3.bak
+db.sqlite3-journal
+media/
+staticfiles/
+
+# Environment
+.env
+
+# Local Agent & Memory
+.agents/
+memory/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store

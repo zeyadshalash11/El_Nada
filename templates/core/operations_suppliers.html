@@ -1,0 +1,461 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Suppliers &amp; Vendors Directory | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModalOpen: false,
+    editModalOpen: false,
+    deleteModalOpen: false,
+    editSupplier: {
+        id: '',
+        code: '',
+        name: '',
+        supplier_type: 'MANUFACTURER',
+        contact_person: '',
+        email: '',
+        phone: '',
+        tax_id: '',
+        payment_terms_days: 30,
+        is_active: true
+    },
+    deleteSupplier: {
+        id: '',
+        label: ''
+    },
+    openEdit(data) {
+        this.editSupplier = Object.assign({}, data);
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    openDelete(id, label) {
+        this.deleteSupplier = { id: id, label: label };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'core:operations_data_entry' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Operations Hub
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Approved Vendor Registry
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Suppliers &amp; Third-Party Vendors
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Equipment OEMs, tubular mills, heavy transport carriers, technical contractors, and procurement partners.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="addModalOpen = true"
+                        class="px-4 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ Add Supplier</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="building-2" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Registered</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">{{ total_count|default:suppliers.count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="badge-check" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Approved Active</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">{{ active_count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="wrench" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Manufacturers</p>
+                <p class="text-lg font-extrabold text-amber-800 font-mono">{{ manufacturer_count|default:total_count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <i data-lucide="truck" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Carriers &amp; Logistics</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">{{ carrier_count|default:total_count }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-xl">
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}" placeholder="Search vendor code, legal name, contact..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+                <select name="type" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Classifications</option>
+                    <option value="MANUFACTURER" {% if selected_type == 'MANUFACTURER' or type_filter == 'MANUFACTURER' %}selected{% endif %}>Manufacturer</option>
+                    <option value="TRANSPORT_CARRIER" {% if selected_type == 'TRANSPORT_CARRIER' or type_filter == 'TRANSPORT_CARRIER' %}selected{% endif %}>Transport Carrier</option>
+                    <option value="MANPOWER_AGENCY" {% if selected_type == 'MANPOWER_AGENCY' or type_filter == 'MANPOWER_AGENCY' %}selected{% endif %}>Manpower Agency</option>
+                    <option value="SERVICE_CONTRACTOR" {% if selected_type == 'SERVICE_CONTRACTOR' or type_filter == 'SERVICE_CONTRACTOR' %}selected{% endif %}>Service Contractor</option>
+                    <option value="LOCAL_VENDOR" {% if selected_type == 'LOCAL_VENDOR' or type_filter == 'LOCAL_VENDOR' %}selected{% endif %}>Local Consumables</option>
+                </select>
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">
+                    Filter
+                </button>
+                {% if search_query or selected_type or type_filter %}
+                <a href="{% url 'core:operations_suppliers' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium">
+                Showing <span class="font-bold text-oil-800">{{ suppliers.count }}</span> supplier{{ suppliers.count|pluralize }}
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3.5">Supplier Code</th>
+                        <th class="px-3 py-3.5">Vendor Name</th>
+                        <th class="px-3 py-3.5">Classification</th>
+                        <th class="px-3 py-3.5">Contact &amp; Communications</th>
+                        <th class="px-3 py-3.5">Tax / VAT ID</th>
+                        <th class="px-3 py-3.5 text-center">Status</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for s in suppliers %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="px-5 py-3 font-semibold text-oil-800 font-mono">
+                            {{ s.code }}
+                        </td>
+                        <td class="px-3 py-3 font-bold text-slate-900">
+                            {{ s.name }}
+                        </td>
+                        <td class="px-3 py-3">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                {{ s.get_supplier_type_display }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-3 text-slate-600">
+                            <div class="font-semibold text-slate-800">{{ s.contact_person|default:"Main Procurement" }}</div>
+                            <div class="font-mono text-[11px] text-slate-400">{{ s.phone|default:s.email|default:"No phone logged" }}</div>
+                        </td>
+                        <td class="px-3 py-3 font-mono text-[11px] text-slate-600">
+                            {{ s.tax_id|default:"-" }}
+                        </td>
+                        <td class="px-3 py-3 text-center">
+                            {% if s.is_active %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                Approved Vendor
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Inactive
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button"
+                                        @click="openEdit({
+                                            id: '{{ s.pk }}',
+                                            code: '{{ s.code|escapejs }}',
+                                            name: '{{ s.name|escapejs }}',
+                                            supplier_type: '{{ s.supplier_type }}',
+                                            contact_person: '{{ s.contact_person|escapejs }}',
+                                            email: '{{ s.email|escapejs }}',
+                                            phone: '{{ s.phone|escapejs }}',
+                                            tax_id: '{{ s.tax_id|escapejs }}',
+                                            payment_terms_days: '{{ s.payment_terms_days }}',
+                                            is_active: {% if s.is_active %}true{% else %}false{% endif %}
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button"
+                                        @click="openDelete('{{ s.pk }}', '{{ s.code|escapejs }} - {{ s.name|escapejs }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="building" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No suppliers registered</p>
+                                <p class="text-xs text-slate-400">Register approved manufacturers and transportation partners.</p>
+                                <button type="button" @click="addModalOpen = true" class="mt-2 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl">
+                                    + Add Supplier
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 4. Add Supplier Modal -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                        <i data-lucide="building-2" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Add Approved Supplier</h3>
+                        <p class="text-[11px] text-slate-400">Register new equipment OEM or carrier partner</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" action="{% url 'core:operations_supplier_create' %}" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Supplier Code <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="code" required placeholder="e.g. SUP-OEM-01"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Classification <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="supplier_type" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="MANUFACTURER">Equipment / Tubular Manufacturer</option>
+                            <option value="TRANSPORT_CARRIER">Heavy Transport &amp; Logistics Carrier</option>
+                            <option value="MANPOWER_AGENCY">Specialized Manpower Agency</option>
+                            <option value="SERVICE_CONTRACTOR">Technical Service Contractor</option>
+                            <option value="LOCAL_VENDOR">Local Consumables Vendor</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Supplier / Corporate Legal Name <span class="text-oilred-600">*</span>
+                    </label>
+                    <input type="text" name="name" required placeholder="e.g. Vallourec Tubulars Middle East"
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Person</label>
+                        <input type="text" name="contact_person" placeholder="Primary sales rep"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Email</label>
+                        <input type="email" name="email" placeholder="invoices@vendor.com"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Phone</label>
+                        <input type="text" name="phone" placeholder="+20 100 ..."
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Tax ID / VAT Registry</label>
+                        <input type="text" name="tax_id" placeholder="Commercial tax registry"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Payment Terms (Days)</label>
+                        <input type="number" name="payment_terms_days" value="30" min="0"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="flex items-center pt-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input type="checkbox" name="is_active" value="true" checked class="w-4 h-4 text-emerald-600 rounded border-slate-300">
+                        <span>Approved Vendor Status (Active)</span>
+                    </label>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Create Supplier
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 5. Edit Supplier Modal -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Supplier</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + editSupplier.name"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" :action="'/operations/suppliers/' + editSupplier.id + '/edit/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Supplier Code</label>
+                        <input type="text" name="code" x-model="editSupplier.code" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Classification</label>
+                        <select name="supplier_type" x-model="editSupplier.supplier_type" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="MANUFACTURER">Equipment / Tubular Manufacturer</option>
+                            <option value="TRANSPORT_CARRIER">Heavy Transport &amp; Logistics Carrier</option>
+                            <option value="MANPOWER_AGENCY">Specialized Manpower Agency</option>
+                            <option value="SERVICE_CONTRACTOR">Technical Service Contractor</option>
+                            <option value="LOCAL_VENDOR">Local Consumables Vendor</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Supplier Legal Name</label>
+                    <input type="text" name="name" x-model="editSupplier.name" required
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Person</label>
+                        <input type="text" name="contact_person" x-model="editSupplier.contact_person"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Email</label>
+                        <input type="email" name="email" x-model="editSupplier.email"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Phone</label>
+                        <input type="text" name="phone" x-model="editSupplier.phone"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Tax ID</label>
+                        <input type="text" name="tax_id" x-model="editSupplier.tax_id"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Payment Terms (Days)</label>
+                        <input type="number" name="payment_terms_days" x-model="editSupplier.payment_terms_days"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="flex items-center pt-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input type="checkbox" name="is_active" value="true" x-model="editSupplier.is_active" class="w-4 h-4 text-emerald-600 rounded border-slate-300">
+                        <span>Approved Vendor Status (Active)</span>
+                    </label>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Delete Supplier Modal -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Deactivate Supplier?</h3>
+                    <p class="text-[11px] text-slate-500">Soft deactivation preserves supplier bills and PO history.</p>
+                </div>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+                <p class="text-slate-600">
+                    Are you sure you want to deactivate <strong class="text-oil-800" x-text="deleteSupplier.label"></strong>?
+                </p>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                    Deactivated suppliers cannot be assigned to new POs or purchase requisitions until reactivated.
+                </div>
+            </div>
+            <form method="post" :action="'/operations/suppliers/' + deleteSupplier.id + '/delete/'" class="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+                {% csrf_token %}
+                <button type="button" @click="deleteModalOpen = false"
+                        class="px-4 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                    Cancel
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 text-xs font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                    Confirm Deactivation
+                </button>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

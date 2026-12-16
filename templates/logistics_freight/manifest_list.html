@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Dispatch Manifests | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<!-- Header Card -->
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-2 mb-1.5">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                    <span class="w-2 h-2 rounded-full bg-oilred-600"></span>
+                    Heavy Fleet & Rig Logistics
+                </span>
+                <span class="text-xs text-slate-400 font-medium">Overland Desert Transit Manifests</span>
+            </div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                Oilfield Dispatch Manifests
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                Dispatch runs across Western Desert, Gulf of Suez, Sinai, and Mediterranean offshore supply bases.
+            </p>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+            <a href="{% url 'logistics_freight:shipment_list' %}"
+               class="px-3.5 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-oil-800 border border-slate-200 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5">
+                <i data-lucide="anchor" class="w-3.5 h-3.5 text-oil-500"></i>
+                <span>Port Shipments</span>
+            </a>
+            <a href="/admin/logistics_freight/dispatchmanifest/add/"
+               class="px-4 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-xs flex items-center gap-1.5">
+                <i data-lucide="plus-circle" class="w-4 h-4 text-oilgold-400"></i>
+                <span>New Manifest</span>
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Metrics -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Dispatched / En Route</span>
+        <div class="mt-2 flex items-baseline justify-between">
+            <h3 class="text-2xl font-extrabold text-oilred-600">{{ dispatched_count }}</h3>
+            <span class="text-xs text-oilred-600 font-semibold bg-oilred-50 px-2 py-0.5 rounded border border-oilred-200">On Highway</span>
+        </div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Delivered & Arrived</span>
+        <div class="mt-2 flex items-baseline justify-between">
+            <h3 class="text-2xl font-extrabold text-emerald-700">{{ arrived_count }}</h3>
+            <span class="text-xs text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Rig Received</span>
+        </div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Total Overland Runs</span>
+        <div class="mt-2 flex items-baseline justify-between">
+            <h3 class="text-2xl font-extrabold text-oil-800">{{ paginator.count|default:manifests|length }}</h3>
+            <span class="text-xs text-oil-600 font-semibold">Manifests Logged</span>
+        </div>
+    </div>
+</div>
+
+<!-- Manifests Table Card -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+    <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50">
+        <form method="get" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div class="relative flex-1 sm:w-64">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                <input type="text" name="search" value="{{ request.GET.search }}" placeholder="Search manifest, rig, carrier, driver..."
+                       class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500">
+            </div>
+            <select name="region" class="py-1.5 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+                <option value="">All Regions</option>
+                {% for code, label in regions %}
+                <option value="{{ code }}" {% if request.GET.region == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="status" class="py-1.5 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+                <option value="">All Statuses</option>
+                {% for code, label in status_choices %}
+                <option value="{{ code }}" {% if request.GET.status == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="px-3 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">Filter</button>
+            {% if request.GET.search or request.GET.region or request.GET.status %}
+            <a href="{% url 'logistics_freight:manifest_list' %}" class="text-xs text-slate-500 hover:text-oilred-600">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                <tr>
+                    <th class="px-5 py-3">Manifest #</th>
+                    <th class="px-3 py-3">Destination Rig / Region</th>
+                    <th class="px-3 py-3">Carrier & Truck</th>
+                    <th class="px-3 py-3">Driver</th>
+                    <th class="px-3 py-3">Transit Permit #</th>
+                    <th class="px-3 py-3 text-center">Departure</th>
+                    <th class="px-3 py-3 text-center">Status</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-slate-700">
+                {% for m in manifests %}
+                <tr class="hover:bg-slate-50/70 transition-colors">
+                    <td class="px-5 py-3 font-semibold text-oil-800">
+                        <a href="{% url 'logistics_freight:manifest_detail' m.pk %}" class="hover:text-oilred-600 font-mono">
+                            {{ m.manifest_number }}
+                        </a>
+                    </td>
+                    <td class="px-3 py-3">
+                        <span class="font-semibold text-oil-800">{{ m.destination_field }}</span>
+                        <span class="block text-[10px] text-slate-400 font-normal">{{ m.get_destination_region_display }}</span>
+                    </td>
+                    <td class="px-3 py-3">
+                        <span class="font-medium text-slate-800">{{ m.carrier_name }}</span>
+                        <span class="block text-[10px] font-mono text-slate-400">{{ m.vehicle_plate }}</span>
+                    </td>
+                    <td class="px-3 py-3 text-slate-700">
+                        {{ m.driver_name }}
+                    </td>
+                    <td class="px-3 py-3 font-mono text-[11px] text-oil-700">
+                        {{ m.transit_permit_number }}
+                    </td>
+                    <td class="px-3 py-3 text-center text-slate-600">
+                        {{ m.departure_time|date:"M d, H:i"|default:"Pending" }}
+                    </td>
+                    <td class="px-3 py-3 text-center">
+                        {% if m.status == 'DISPATCHED' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oilred-700 bg-rose-50 border border-rose-200">
+                            En Route
+                        </span>
+                        {% elif m.status == 'ARRIVED' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                            Arrived at Rig
+                        </span>
+                        {% elif m.status == 'PERMIT_APPROVED' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oil-700 bg-oil-50 border border-oil-200">
+                            Permit Ready
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                            {{ m.get_status_display }}
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                        <div class="flex items-center justify-end gap-2">
+                            <a href="{% url 'logistics_freight:manifest_detail' m.pk %}" class="p-1 text-slate-400 hover:text-oil-600" title="View Details">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </a>
+                            <a href="/admin/logistics_freight/dispatchmanifest/{{ m.pk }}/change/" class="p-1 text-slate-400 hover:text-oil-800" title="Edit in Admin">
+                                <i data-lucide="edit-3" class="w-4 h-4"></i>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="px-5 py-10 text-center text-slate-400">
+                        No dispatch manifests found matching criteria.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if is_paginated %}
+    <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-between bg-white text-xs text-slate-500">
+        <div>
+            Showing <span class="font-semibold text-slate-700">{{ page_obj.start_index }}</span> to <span class="font-semibold text-slate-700">{{ page_obj.end_index }}</span> of <span class="font-semibold text-slate-700">{{ paginator.count }}</span> entries
+        </div>
+        <div class="flex items-center gap-1.5">
+            {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.region %}&region={{ request.GET.region }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}"
+               class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
+                Previous
+            </a>
+            {% endif %}
+            <span class="px-2 py-1 text-slate-600 font-medium">
+                Page {{ page_obj.number }} of {{ paginator.num_pages }}
+            </span>
+            {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.region %}&region={{ request.GET.region }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}"
+               class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
+                Next
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

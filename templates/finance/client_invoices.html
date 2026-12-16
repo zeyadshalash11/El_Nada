@@ -1,0 +1,1380 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Client Invoicing &amp; Receivables | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+{% now "Y-m-d" as today_str %}
+<div x-data="{
+    addModalOpen: false,
+    editModalOpen: false,
+    deleteModalOpen: false,
+    addItemModalOpen: false,
+    deleteItemModalOpen: false,
+    expandedInvoices: [],
+    loadingEdit: false,
+
+    // Add Invoice State & Reactive Tax / Total Calculator
+    addInvoice: {
+        invoice_number: '',
+        client: '',
+        project: '',
+        site: '',
+        issue_date: new Date().toISOString().split('T')[0],
+        due_date: '',
+        currency: 'USD',
+        exchange_rate: '50.00',
+        subtotal: '0.00',
+        tax_rate_percent: '0.00',
+        tax_amount: '0.00',
+        discount_amount: '0.00',
+        total_amount: '0.00',
+        equivalent_egp: '0.00',
+        status: 'DRAFT',
+        notes: ''
+    },
+
+    // Edit Invoice State & Dynamic JSON Hydration
+    editInvoice: {
+        id: '',
+        invoice_number: '',
+        client: '',
+        project: '',
+        site: '',
+        issue_date: '',
+        due_date: '',
+        currency: 'USD',
+        exchange_rate: '50.00',
+        subtotal: '0.00',
+        tax_rate_percent: '0.00',
+        tax_amount: '0.00',
+        discount_amount: '0.00',
+        total_amount: '0.00',
+        equivalent_egp: '0.00',
+        status: 'DRAFT',
+        notes: ''
+    },
+
+    // Delete Invoice State with Lock Safeguard
+    deleteInvoice: {
+        id: '',
+        invoice_number: '',
+        client_name: '',
+        total_amount: '',
+        currency: 'USD',
+        status: '',
+        is_locked: false,
+        action: 'cancel'
+    },
+
+    // Line Item Creation State
+    addItem: {
+        invoice_id: '',
+        invoice_number: '',
+        line_type: 'EQUIPMENT_RENTAL',
+        description: '',
+        quantity: '1.00',
+        unit_of_measure: 'DAY',
+        unit_price: '0.00',
+        total_price: '0.00',
+        operational_reference: ''
+    },
+
+    // Line Item Deletion State
+    deleteItem: {
+        id: '',
+        invoice_id: '',
+        invoice_number: '',
+        description: ''
+    },
+
+    // Expandable Line-Item Accordion Methods
+    toggleInvoice(id) {
+        if (this.expandedInvoices.includes(id)) {
+            this.expandedInvoices = this.expandedInvoices.filter(x => x !== id);
+        } else {
+            this.expandedInvoices.push(id);
+        }
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    isExpanded(id) {
+        return this.expandedInvoices.includes(id);
+    },
+
+    // Client-side Reactive Calculation Engines
+    calculateAdd() {
+        const sub = parseFloat(this.addInvoice.subtotal) || 0;
+        const rate = parseFloat(this.addInvoice.tax_rate_percent) || 0;
+        const discount = parseFloat(this.addInvoice.discount_amount) || 0;
+        const tax = sub * (rate / 100);
+        this.addInvoice.tax_amount = tax.toFixed(2);
+        const total = Math.max(0, sub + tax - discount);
+        this.addInvoice.total_amount = total.toFixed(2);
+        const xRate = parseFloat(this.addInvoice.exchange_rate) || 50.0;
+        if (this.addInvoice.currency === 'USD') {
+            this.addInvoice.equivalent_egp = (total * xRate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        } else {
+            this.addInvoice.equivalent_egp = xRate > 0 ? (total / xRate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00';
+        }
+    },
+
+    calculateEdit() {
+        const sub = parseFloat(this.editInvoice.subtotal) || 0;
+        const rate = parseFloat(this.editInvoice.tax_rate_percent) || 0;
+        const discount = parseFloat(this.editInvoice.discount_amount) || 0;
+        const tax = sub * (rate / 100);
+        this.editInvoice.tax_amount = tax.toFixed(2);
+        const total = Math.max(0, sub + tax - discount);
+        this.editInvoice.total_amount = total.toFixed(2);
+        const xRate = parseFloat(this.editInvoice.exchange_rate) || 50.0;
+        if (this.editInvoice.currency === 'USD') {
+            this.editInvoice.equivalent_egp = (total * xRate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        } else {
+            this.editInvoice.equivalent_egp = xRate > 0 ? (total / xRate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00';
+        }
+    },
+
+    calculateAddItem() {
+        const qty = parseFloat(this.addItem.quantity) || 0;
+        const price = parseFloat(this.addItem.unit_price) || 0;
+        this.addItem.total_price = (qty * price).toFixed(2);
+    },
+
+    // Modal Triggers
+    openAdd() {
+        const today = new Date().toISOString().split('T')[0];
+        const thirtyDays = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        this.addInvoice = {
+            invoice_number: '',
+            client: '',
+            project: '',
+            site: '',
+            issue_date: today,
+            due_date: thirtyDays,
+            currency: 'USD',
+            exchange_rate: '50.00',
+            subtotal: '0.00',
+            tax_rate_percent: '0.00',
+            tax_amount: '0.00',
+            discount_amount: '0.00',
+            total_amount: '0.00',
+            equivalent_egp: '0.00',
+            status: 'DRAFT',
+            notes: ''
+        };
+        this.calculateAdd();
+        this.addModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openEdit(id, fallbackData) {
+        this.loadingEdit = true;
+        if (fallbackData) {
+            this.editInvoice = Object.assign({}, fallbackData);
+        }
+        this.editInvoice.id = id;
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+
+        fetch('/finance/client-invoices/' + id + '/edit/?format=json')
+            .then(res => res.json())
+            .then(data => {
+                this.editInvoice = {
+                    id: data.id,
+                    invoice_number: data.invoice_number || '',
+                    client: data.client || '',
+                    project: data.project || '',
+                    site: data.site || '',
+                    issue_date: data.issue_date || '',
+                    due_date: data.due_date || '',
+                    currency: data.currency || 'USD',
+                    exchange_rate: data.exchange_rate || (fallbackData ? fallbackData.exchange_rate : '50.00') || '50.00',
+                    subtotal: data.subtotal || '0.00',
+                    tax_rate_percent: data.tax_rate_percent || '0.00',
+                    tax_amount: data.tax_amount || '0.00',
+                    discount_amount: data.discount_amount || '0.00',
+                    total_amount: data.total_amount || '0.00',
+                    status: data.status || 'DRAFT',
+                    notes: data.notes || ''
+                };
+                this.loadingEdit = false;
+                this.calculateEdit();
+                this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+            })
+            .catch(err => {
+                console.error('Failed to hydrate client invoice:', err);
+                this.loadingEdit = false;
+            });
+    },
+
+    openDelete(id, invoiceNumber, clientName, totalAmount, currency, status) {
+        const isLocked = ['APPROVED', 'PAID'].includes(status);
+        this.deleteInvoice = {
+            id: id,
+            invoice_number: invoiceNumber,
+            client_name: clientName || '',
+            total_amount: totalAmount || '0.00',
+            currency: currency || 'USD',
+            status: status || 'DRAFT',
+            is_locked: isLocked,
+            action: 'cancel'
+        };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openAddItem(invoiceId, invoiceNumber) {
+        this.addItem = {
+            invoice_id: invoiceId,
+            invoice_number: invoiceNumber,
+            line_type: 'EQUIPMENT_RENTAL',
+            description: '',
+            quantity: '1.00',
+            unit_of_measure: 'DAY',
+            unit_price: '0.00',
+            total_price: '0.00',
+            operational_reference: ''
+        };
+        this.addItemModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openDeleteItem(itemId, itemDesc, invoiceId, invoiceNumber) {
+        this.deleteItem = {
+            id: itemId,
+            invoice_id: invoiceId,
+            invoice_number: invoiceNumber,
+            description: itemDesc || ''
+        };
+        this.deleteItemModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'finance:dashboard' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Finance Command
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Stream 7: Commercial Invoicing &amp; Receivables
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Client Invoicing &amp; Accounts Receivable
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Commercial tax invoices, upstream operator billing schedules, VAT &amp; Free Zone tax computations, aging analytics, and collection status tracking.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="openAdd()"
+                        class="px-4 py-2.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ New Invoice</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <!-- KPI 1: Invoiced Volume -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="file-text" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Invoiced</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">${{ total_invoiced_usd|floatformat:2|intcomma }}</p>
+                <p class="text-[10px] text-slate-400 font-medium">{{ total_count }} invoice{{ total_count|pluralize }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 2: Outstanding Receivables -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-800 flex items-center justify-center shrink-0">
+                <i data-lucide="clock" class="w-5 h-5 text-amber-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Outstanding AP/AR</p>
+                <p class="text-lg font-extrabold text-amber-800 font-mono">
+                    ${{ total_outstanding_usd|default:total_invoiced_usd|floatformat:2|intcomma }}
+                </p>
+                <p class="text-[10px] text-slate-400 font-medium">{{ approved_count }} approved / uncollected</p>
+            </div>
+        </div>
+
+        <!-- KPI 3: Collected / Settled -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Collected Revenue</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">${{ total_paid_usd|floatformat:2|intcomma }}</p>
+                <p class="text-[10px] text-slate-400 font-medium">{{ paid_count }} paid in full</p>
+            </div>
+        </div>
+
+        <!-- KPI 4: Overdue Invoices -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-rose-50 text-oilred-700 flex items-center justify-center shrink-0">
+                <i data-lucide="alert-triangle" class="w-5 h-5 text-oilred-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Overdue Invoices</p>
+                <p class="text-lg font-extrabold text-oilred-700 font-mono">{{ overdue_count }}</p>
+                <p class="text-[10px] text-slate-400 font-medium">Past contractual due date</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-3xl">
+                <!-- Search Query -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}"
+                           placeholder="Search invoice #, client, terms, notes..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+
+                <!-- Status Filter -->
+                <select name="status" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Statuses</option>
+                    <option value="DRAFT" {% if status_filter == 'DRAFT' %}selected{% endif %}>Draft</option>
+                    <option value="SUBMITTED" {% if status_filter == 'SUBMITTED' %}selected{% endif %}>Submitted to Client</option>
+                    <option value="APPROVED" {% if status_filter == 'APPROVED' %}selected{% endif %}>Client Approved</option>
+                    <option value="PARTIALLY_PAID" {% if status_filter == 'PARTIALLY_PAID' %}selected{% endif %}>Partially Paid</option>
+                    <option value="PAID" {% if status_filter == 'PAID' %}selected{% endif %}>Fully Paid</option>
+                    <option value="CANCELLED" {% if status_filter == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+                </select>
+
+                <!-- Client Filter -->
+                <select name="client" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700 max-w-[180px]">
+                    <option value="">All Clients</option>
+                    {% for c in clients %}
+                    <option value="{{ c.pk }}" {% if selected_client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <!-- Currency Filter -->
+                <select name="currency" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Currencies</option>
+                    <option value="USD" {% if selected_currency == 'USD' %}selected{% endif %}>USD ($)</option>
+                    <option value="EGP" {% if selected_currency == 'EGP' %}selected{% endif %}>EGP</option>
+                </select>
+
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">
+                    Filter
+                </button>
+                {% if search_query or status_filter or selected_client or selected_currency %}
+                <a href="{% url 'finance:client_invoices_list' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium whitespace-nowrap">
+                Showing <span class="font-bold text-oil-800">{{ invoices|length }}</span> invoice{{ invoices|length|pluralize }}
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-4 py-3.5">Invoice #</th>
+                        <th class="px-3 py-3.5">Client &amp; Project</th>
+                        <th class="px-3 py-3.5">Site / Rig</th>
+                        <th class="px-3 py-3.5">Dates (Issue / Due)</th>
+                        <th class="px-3 py-3.5 text-right">Subtotal</th>
+                        <th class="px-3 py-3.5 text-right">Tax / Disc.</th>
+                        <th class="px-3 py-3.5 text-right">Total Net</th>
+                        <th class="px-3 py-3.5 text-center">Aging / Due</th>
+                        <th class="px-3 py-3.5 text-center">Status</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for inv in invoices %}
+                    <!-- Main Invoice Row -->
+                    <tr class="hover:bg-slate-50/70 transition-colors" :class="isExpanded('{{ inv.pk }}') ? 'bg-slate-50/50' : ''">
+                        <!-- Invoice # & Line Items Toggle -->
+                        <td class="px-4 py-3">
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="toggleInvoice('{{ inv.pk }}')"
+                                        class="p-1 rounded-lg text-slate-400 hover:text-oil-800 hover:bg-slate-100 transition-colors"
+                                        :title="isExpanded('{{ inv.pk }}') ? 'Collapse Line Items' : 'Expand Line Items'">
+                                    <i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200"
+                                       :class="isExpanded('{{ inv.pk }}') ? 'rotate-90 text-oil-800' : ''"></i>
+                                </button>
+                                <div>
+                                    <div class="font-bold text-oil-800 font-mono">{{ inv.invoice_number }}</div>
+                                    <div class="text-[10px] text-slate-400 flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3 h-3"></i>
+                                        <span>{{ inv.line_items.count }} item{{ inv.line_items.count|pluralize }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Client & Project -->
+                        <td class="px-3 py-3">
+                            <div class="font-bold text-slate-900">{{ inv.client.name }}</div>
+                            <div class="text-slate-400 text-[11px]">{{ inv.project.name|default:"General Field Account" }}</div>
+                        </td>
+
+                        <!-- Site / Rig -->
+                        <td class="px-3 py-3 text-slate-600">
+                            {% if inv.site %}
+                            <div class="font-medium text-slate-800">{{ inv.site.name }}</div>
+                            <div class="text-[10px] text-slate-400">{{ inv.site.get_region_display }}</div>
+                            {% else %}
+                            <span class="text-slate-400 italic">Headquarters / HQ</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Issue Date & Due Date -->
+                        <td class="px-3 py-3">
+                            <div class="font-mono text-slate-800">{{ inv.issue_date|date:"Y-m-d" }}</div>
+                            <div class="font-mono text-slate-400 text-[10px]">Due: {{ inv.due_date|date:"Y-m-d" }}</div>
+                        </td>
+
+                        <!-- Subtotal -->
+                        <td class="px-3 py-3 text-right font-mono font-medium text-slate-700">
+                            {% if inv.currency == 'USD' %}${% else %}E£ {% endif %}{{ inv.subtotal|floatformat:2|intcomma }}
+                        </td>
+
+                        <!-- Tax / Discount Breakdown -->
+                        <td class="px-3 py-3 text-right font-mono text-[11px]">
+                            <div class="text-slate-600">+{% if inv.currency == 'USD' %}${% else %}E£ {% endif %}{{ inv.tax_amount|floatformat:2|intcomma }} ({{ inv.tax_rate_percent }}%)</div>
+                            {% if inv.discount_amount > 0 %}
+                            <div class="text-oilred-600">-{% if inv.currency == 'USD' %}${% else %}E£ {% endif %}{{ inv.discount_amount|floatformat:2|intcomma }}</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Total Net Amount -->
+                        <td class="px-3 py-3 text-right font-mono font-extrabold text-oil-800 text-sm">
+                            {% if inv.currency == 'USD' %}${% else %}E£ {% endif %}{{ inv.total_amount|floatformat:2|intcomma }}
+                            {% if inv.currency == 'USD' %}
+                            <div class="text-[10px] font-semibold text-blue-600">
+                                ≈ E£ {{ inv.equivalent_total|floatformat:2|intcomma }} <span class="text-[9px] text-slate-400 font-normal">(@ {{ inv.exchange_rate|floatformat:2 }})</span>
+                            </div>
+                            {% else %}
+                            <div class="text-[9px] font-bold text-slate-400 uppercase">EGP</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Aging / Overdue Badge -->
+                        <td class="px-3 py-3 text-center">
+                            {% if inv.status == 'PAID' %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                <i data-lucide="check" class="w-3 h-3 text-emerald-600"></i> Settled
+                            </span>
+                            {% elif inv.status == 'CANCELLED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Void
+                            </span>
+                            {% elif inv.is_overdue or inv.due_date|date:"Y-m-d" < today_str %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-oilred-700 bg-rose-50 border border-rose-200">
+                                <i data-lucide="alert-circle" class="w-3 h-3 text-oilred-600"></i> Overdue{% if inv.days_overdue %} ({{ inv.days_overdue }}d){% endif %}
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-slate-600 bg-slate-50 border border-slate-200">
+                                <i data-lucide="clock" class="w-3 h-3 text-slate-400"></i> Due in {{ inv.due_date|timeuntil }}
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Status Badge -->
+                        <td class="px-3 py-3 text-center">
+                            {% if inv.status == 'PAID' %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                Fully Paid
+                            </span>
+                            {% elif inv.status == 'APPROVED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200">
+                                Approved
+                            </span>
+                            {% elif inv.status == 'SUBMITTED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200">
+                                Submitted
+                            </span>
+                            {% elif inv.status == 'PARTIALLY_PAID' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200">
+                                Partially Paid
+                            </span>
+                            {% elif inv.status == 'DRAFT' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                Draft
+                            </span>
+                            {% elif inv.status == 'CANCELLED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oilred-600 bg-rose-50 border border-rose-200">
+                                Cancelled
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Actions -->
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <a href="{% url 'finance:client_invoice_print' inv.pk %}" target="_blank"
+                                   class="px-2.5 py-1 text-[11px] font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-lg transition-colors inline-flex items-center gap-1 shadow-2xs"
+                                   title="Print Official Invoice / Export PDF">
+                                    <i data-lucide="printer" class="w-3 h-3 text-oilgold-400"></i>
+                                    <span>Print</span>
+                                </a>
+                                <button type="button"
+                                        @click="openEdit('{{ inv.pk }}', {
+                                            id: '{{ inv.pk }}',
+                                            invoice_number: '{{ inv.invoice_number|escapejs }}',
+                                            client: '{{ inv.client_id }}',
+                                            project: '{{ inv.project_id|default:'' }}',
+                                            site: '{{ inv.site_id|default:'' }}',
+                                            issue_date: '{{ inv.issue_date|date:'Y-m-d' }}',
+                                            due_date: '{{ inv.due_date|date:'Y-m-d' }}',
+                                            currency: '{{ inv.currency }}',
+                                            exchange_rate: '{{ inv.exchange_rate }}',
+                                            subtotal: '{{ inv.subtotal }}',
+                                            tax_rate_percent: '{{ inv.tax_rate_percent }}',
+                                            tax_amount: '{{ inv.tax_amount }}',
+                                            discount_amount: '{{ inv.discount_amount }}',
+                                            total_amount: '{{ inv.total_amount }}',
+                                            status: '{{ inv.status }}',
+                                            notes: '{{ inv.notes|escapejs }}'
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button" @click="toggleInvoice('{{ inv.pk }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="list" class="w-3 h-3 text-slate-500"></i>
+                                    <span>Items</span>
+                                </button>
+                                <button type="button"
+                                        @click="openDelete('{{ inv.pk }}', '{{ inv.invoice_number|escapejs }}', '{{ inv.client.name|escapejs }}', '{{ inv.total_amount }}', '{{ inv.currency }}', '{{ inv.status }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Cancel/Delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <!-- Expandable Line Items Accordion Row -->
+                    <tr x-show="isExpanded('{{ inv.pk }}')" x-cloak class="bg-slate-50/80 border-b border-slate-200">
+                        <td colspan="10" class="px-6 py-4">
+                            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
+                                <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-6 h-6 rounded-lg bg-oil-100 text-oil-800 flex items-center justify-center text-xs">
+                                            <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        </div>
+                                        <h4 class="text-xs font-extrabold text-oil-800">
+                                            Itemized Commercial Lines for Invoice {{ inv.invoice_number }}
+                                        </h4>
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 font-bold text-slate-600">
+                                            {{ inv.line_items.count }} item{{ inv.line_items.count|pluralize }}
+                                        </span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <a :href="'/finance/client-invoices/' + '{{ inv.pk }}' + '/print/'" target="_blank"
+                                           class="px-2.5 py-1 text-xs font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1 border border-oil-200">
+                                            <i data-lucide="printer" class="w-3.5 h-3.5 text-oil-600"></i>
+                                            <span>Print Invoice</span>
+                                        </a>
+                                        {% if inv.status not in 'APPROVED,PAID' %}
+                                        <button type="button" @click="openAddItem('{{ inv.pk }}', '{{ inv.invoice_number|escapejs }}')"
+                                                class="px-3 py-1 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-lg transition-colors inline-flex items-center gap-1 shadow-2xs">
+                                            <i data-lucide="plus" class="w-3 h-3 text-oilgold-400"></i>
+                                            <span>+ Add Line Item</span>
+                                        </button>
+                                        {% else %}
+                                        <span class="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                                            <i data-lucide="lock" class="w-3 h-3"></i> Locked for Billing
+                                        </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+
+                                {% if inv.line_items.exists %}
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-[11px]">
+                                        <thead class="bg-slate-50 text-slate-400 uppercase font-semibold text-[9px] tracking-wider">
+                                            <tr>
+                                                <th class="px-3 py-2">Stream</th>
+                                                <th class="px-3 py-2">Description</th>
+                                                <th class="px-3 py-2 text-right">Qty</th>
+                                                <th class="px-3 py-2 text-center">Unit</th>
+                                                <th class="px-3 py-2 text-right">Unit Price</th>
+                                                <th class="px-3 py-2 text-right">Total Price</th>
+                                                <th class="px-3 py-2">Ref Ticket #</th>
+                                                <th class="px-3 py-2 text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100">
+                                            {% for item in inv.line_items.all %}
+                                            <tr class="hover:bg-slate-50/50">
+                                                <td class="px-3 py-2 font-semibold text-oil-800 whitespace-nowrap">
+                                                    {{ item.get_line_type_display }}
+                                                </td>
+                                                <td class="px-3 py-2 font-medium text-slate-800">
+                                                    {{ item.description }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-mono font-medium text-slate-700 whitespace-nowrap">
+                                                    {{ item.quantity|floatformat:2|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2 text-center font-mono text-[10px] text-slate-500 whitespace-nowrap">
+                                                    {{ item.unit_of_measure }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-mono font-medium text-slate-700 whitespace-nowrap">
+                                                    ${{ item.unit_price|floatformat:2|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-mono font-bold text-oil-800 whitespace-nowrap">
+                                                    ${{ item.total_price|floatformat:2|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2 text-slate-500 font-mono text-[10px] whitespace-nowrap">
+                                                    {{ item.operational_reference|default:"-" }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right whitespace-nowrap">
+                                                    {% if inv.status not in 'APPROVED,PAID' %}
+                                                    <button type="button"
+                                                            @click="openDeleteItem('{{ item.pk }}', '{{ item.description|escapejs }}', '{{ inv.pk }}', '{{ inv.invoice_number|escapejs }}')"
+                                                            class="p-1 text-slate-400 hover:text-oilred-600 rounded transition-colors"
+                                                            title="Delete Item">
+                                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                                    </button>
+                                                    {% else %}
+                                                    <span class="text-slate-300">-</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {% else %}
+                                <div class="py-6 text-center text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                                    <p class="text-xs font-semibold text-slate-600">No line items attached to this invoice</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Attach billable timesheet shifts, rental spreads, or hauling tickets.</p>
+                                    {% if inv.status not in 'APPROVED,PAID' %}
+                                    <button type="button" @click="openAddItem('{{ inv.pk }}', '{{ inv.invoice_number|escapejs }}')"
+                                            class="mt-2.5 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl inline-flex items-center gap-1 shadow-2xs">
+                                        <i data-lucide="plus" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                                        <span>+ Add First Line Item</span>
+                                    </button>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="file-text" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No client invoices recorded</p>
+                                <p class="text-xs text-slate-400">Create client billing invoices for upstream oil &amp; gas concession contracts.</p>
+                                <button type="button" @click="openAdd()" class="mt-2 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl">
+                                    + New Invoice
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 4. Pagination Controls -->
+        {% if is_paginated %}
+        <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+            <div class="text-slate-500">
+                Page <span class="font-bold text-oil-800">{{ page_obj.number }}</span> of <span class="font-bold text-oil-800">{{ paginator.num_pages }}</span>
+                <span class="text-slate-400 ml-1">({{ paginator.count }} total)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}{% if selected_currency %}&currency={{ selected_currency }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    &larr; Previous
+                </a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}{% if selected_currency %}&currency={{ selected_currency }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    Next &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 5. Add Invoice Modal (With Reactive Tax / Discount Calculator) -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="file-plus" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Generate Client Commercial Invoice</h3>
+                        <p class="text-[11px] text-slate-400">Formal tax invoice with auto tax breakdown and terms</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{% url 'finance:client_invoices_create' %}" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <!-- Row 1: Invoice # & Status -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Invoice Number <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="invoice_number" x-model="addInvoice.invoice_number" required
+                               placeholder="e.g. INV-2026-001"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Status <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="status" x-model="addInvoice.status" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="DRAFT">Draft</option>
+                            <option value="SUBMITTED">Submitted to Client</option>
+                            <option value="APPROVED">Client Approved</option>
+                            <option value="PARTIALLY_PAID">Partially Paid</option>
+                            <option value="PAID">Fully Paid</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Row 2: Client & Project -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Client Operator <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="client" x-model="addInvoice.client" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Operator Client...</option>
+                            {% for c in clients %}
+                            <option value="{{ c.pk }}">{{ c.code }} - {{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Project</label>
+                        <select name="project" x-model="addInvoice.project"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / Standalone Invoice</option>
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }} - {{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Row 3: Site & Currency -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Site / Rig Concession</label>
+                        <select name="site" x-model="addInvoice.site"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Headquarters / Field Base</option>
+                            {% for st in sites %}
+                            <option value="{{ st.pk }}">{{ st.code }} - {{ st.name }} ({{ st.get_region_display }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Currency</label>
+                        <select name="currency" x-model="addInvoice.currency" @change="calculateAdd()"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="USD">USD - US Dollar ($)</option>
+                            <option value="EGP">EGP - Egyptian Pound (E£)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Modern Dollar Rate & Exchange Calculation (Conditional for USD) -->
+                <div x-show="addInvoice.currency === 'USD'"
+                     x-transition:enter="transition ease-out duration-200"
+                     x-transition:enter-start="opacity-0 -translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="p-4 rounded-xl bg-gradient-to-r from-blue-50/90 to-indigo-50/60 border border-blue-200 space-y-2">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-blue-900 mb-0.5 flex items-center gap-1.5">
+                                <i data-lucide="circle-dollar-sign" class="w-4 h-4 text-blue-600"></i>
+                                Dollar Exchange Rate (How much is $ now in EGP?) <span class="text-oilred-600">*</span>
+                            </label>
+                            <p class="text-[11px] text-blue-700">Enter today's dollar price in Egyptian Pounds for live conversion</p>
+                        </div>
+                        <div class="w-full sm:w-44 shrink-0">
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-blue-600">E£</span>
+                                <input type="number" step="0.0001" min="0.01" name="exchange_rate"
+                                       x-model="addInvoice.exchange_rate"
+                                       @input="calculateAdd()"
+                                       placeholder="50.00"
+                                       class="w-full pl-8 pr-3 py-2 text-sm font-mono font-bold text-blue-950 bg-white border border-blue-300 rounded-lg shadow-2xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Live Converted Equivalent -->
+                    <div class="pt-2 border-t border-blue-200/70 flex items-center justify-between text-xs">
+                        <span class="text-blue-800 font-medium">Converted Total Equivalent (@ <span x-text="addInvoice.exchange_rate || '50.00'"></span> EGP/$):</span>
+                        <span class="font-mono font-bold text-blue-950 text-sm">
+                            E£ <span x-text="addInvoice.equivalent_egp"></span> EGP
+                        </span>
+                    </div>
+                </div>
+                <template x-if="addInvoice.currency !== 'USD'">
+                    <input type="hidden" name="exchange_rate" :value="addInvoice.exchange_rate || '50.00'">
+                </template>
+
+                <!-- Row 4: Chronological Dates -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Issue Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="issue_date" x-model="addInvoice.issue_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Payment Due Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="due_date" x-model="addInvoice.due_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Reactive Tax & Commercial Amounts Box -->
+                <div class="p-4 rounded-xl bg-oil-50/60 border border-oil-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-oil-800 text-xs flex items-center gap-1.5">
+                            <i data-lucide="calculator" class="w-3.5 h-3.5 text-oil-600"></i>
+                            Invoice Commercial &amp; Tax Calculation
+                        </span>
+                        <span class="text-[10px] text-slate-500">
+                            0% for EG Free Zone entities • 14% standard VAT
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Subtotal (<span x-text="addInvoice.currency === 'USD' ? '$' : 'E£'"></span>) <span class="text-oilred-600">*</span>
+                            </label>
+                            <input type="number" step="0.01" min="0" name="subtotal" x-model="addInvoice.subtotal" @input="calculateAdd()" required
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-bold text-oil-800 border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Tax Rate (%)</label>
+                            <input type="number" step="0.01" min="0" name="tax_rate_percent" x-model="addInvoice.tax_rate_percent" @input="calculateAdd()"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Discount (<span x-text="addInvoice.currency === 'USD' ? '$' : 'E£'"></span>)
+                            </label>
+                            <input type="number" step="0.01" min="0" name="discount_amount" x-model="addInvoice.discount_amount" @input="calculateAdd()"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold text-oilred-600 border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Hidden Form Inputs for computed amounts -->
+                    <input type="hidden" name="tax_amount" :value="addInvoice.tax_amount">
+                    <input type="hidden" name="total_amount" :value="addInvoice.total_amount">
+
+                    <!-- Live Calculation Visual Preview -->
+                    <div class="grid grid-cols-3 gap-2 pt-2 border-t border-oil-200/50 text-center">
+                        <div class="bg-white p-2 rounded-lg border border-oil-100">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Tax Computed</div>
+                            <div class="text-xs font-extrabold text-slate-700 font-mono">
+                                <span x-text="addInvoice.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="addInvoice.tax_amount"></span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-oil-100">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Discount</div>
+                            <div class="text-xs font-extrabold text-oilred-600 font-mono">
+                                -<span x-text="addInvoice.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="addInvoice.discount_amount"></span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-oil-100">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Total Net Receivable</div>
+                            <div class="text-xs font-black text-oil-800 font-mono">
+                                <span x-text="addInvoice.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="addInvoice.total_amount"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notes / Commercial Terms -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Commercial Terms &amp; Wire Notes</label>
+                    <textarea name="notes" rows="2" x-model="addInvoice.notes"
+                              placeholder="Bank wire instructions, Free Zone exemption decree #, purchase order references..."
+                              class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+
+                <!-- Footer Actions -->
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Create Invoice
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Edit Invoice Modal (Dynamic JSON Hydration) -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Client Invoice</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + (editInvoice.invoice_number || 'invoice...')"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div x-show="loadingEdit" class="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-3">
+                <div class="w-8 h-8 border-2 border-oil-200 border-t-oil-800 rounded-full animate-spin"></div>
+                <span class="text-xs font-semibold">Hydrating invoice records from server...</span>
+            </div>
+
+            <!-- Edit Form -->
+            <form x-show="!loadingEdit" method="post" :action="'/finance/client-invoices/' + editInvoice.id + '/edit/'" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Invoice Number</label>
+                        <input type="text" name="invoice_number" x-model="editInvoice.invoice_number" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Status</label>
+                        <select name="status" x-model="editInvoice.status" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="DRAFT">Draft</option>
+                            <option value="SUBMITTED">Submitted to Client</option>
+                            <option value="APPROVED">Client Approved</option>
+                            <option value="PARTIALLY_PAID">Partially Paid</option>
+                            <option value="PAID">Fully Paid</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Operator</label>
+                        <select name="client" x-model="editInvoice.client" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for c in clients %}
+                            <option value="{{ c.pk }}">{{ c.code }} - {{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Project</label>
+                        <select name="project" x-model="editInvoice.project"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / Standalone</option>
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }} - {{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Site / Rig</label>
+                        <select name="site" x-model="editInvoice.site"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Headquarters / Field Base</option>
+                            {% for st in sites %}
+                            <option value="{{ st.pk }}">{{ st.code }} - {{ st.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Currency</label>
+                        <select name="currency" x-model="editInvoice.currency" @change="calculateEdit()"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="USD">USD - US Dollar ($)</option>
+                            <option value="EGP">EGP - Egyptian Pound (E£)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Modern Dollar Rate & Exchange Calculation (Conditional for USD) -->
+                <div x-show="editInvoice.currency === 'USD'"
+                     x-transition:enter="transition ease-out duration-200"
+                     x-transition:enter-start="opacity-0 -translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="p-4 rounded-xl bg-gradient-to-r from-blue-50/90 to-indigo-50/60 border border-blue-200 space-y-2">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-blue-900 mb-0.5 flex items-center gap-1.5">
+                                <i data-lucide="circle-dollar-sign" class="w-4 h-4 text-blue-600"></i>
+                                Dollar Exchange Rate (How much is $ now in EGP?) <span class="text-oilred-600">*</span>
+                            </label>
+                            <p class="text-[11px] text-blue-700">Enter today's dollar price in Egyptian Pounds for live conversion</p>
+                        </div>
+                        <div class="w-full sm:w-44 shrink-0">
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-blue-600">E£</span>
+                                <input type="number" step="0.0001" min="0.01" name="exchange_rate"
+                                       x-model="editInvoice.exchange_rate"
+                                       @input="calculateEdit()"
+                                       placeholder="50.00"
+                                       class="w-full pl-8 pr-3 py-2 text-sm font-mono font-bold text-blue-950 bg-white border border-blue-300 rounded-lg shadow-2xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Live Converted Equivalent -->
+                    <div class="pt-2 border-t border-blue-200/70 flex items-center justify-between text-xs">
+                        <span class="text-blue-800 font-medium">Converted Total Equivalent (@ <span x-text="editInvoice.exchange_rate || '50.00'"></span> EGP/$):</span>
+                        <span class="font-mono font-bold text-blue-950 text-sm">
+                            E£ <span x-text="editInvoice.equivalent_egp"></span> EGP
+                        </span>
+                    </div>
+                </div>
+                <template x-if="editInvoice.currency !== 'USD'">
+                    <input type="hidden" name="exchange_rate" :value="editInvoice.exchange_rate || '50.00'">
+                </template>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Issue Date</label>
+                        <input type="date" name="issue_date" x-model="editInvoice.issue_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Due Date</label>
+                        <input type="date" name="due_date" x-model="editInvoice.due_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Commercial Amounts & Live Feedback -->
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Subtotal (<span x-text="editInvoice.currency === 'USD' ? '$' : 'E£'"></span>)
+                            </label>
+                            <input type="number" step="0.01" min="0" name="subtotal" x-model="editInvoice.subtotal" @input="calculateEdit()" required
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-bold text-oil-800 border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Tax Rate (%)</label>
+                            <input type="number" step="0.01" min="0" name="tax_rate_percent" x-model="editInvoice.tax_rate_percent" @input="calculateEdit()"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Discount (<span x-text="editInvoice.currency === 'USD' ? '$' : 'E£'"></span>)
+                            </label>
+                            <input type="number" step="0.01" min="0" name="discount_amount" x-model="editInvoice.discount_amount" @input="calculateEdit()"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold text-oilred-600 border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="tax_amount" :value="editInvoice.tax_amount">
+                    <input type="hidden" name="total_amount" :value="editInvoice.total_amount">
+
+                    <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 text-center">
+                        <div class="bg-white p-2 rounded-lg border border-slate-200">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Tax Computed</div>
+                            <div class="text-xs font-extrabold text-slate-700 font-mono">
+                                <span x-text="editInvoice.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="editInvoice.tax_amount"></span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-200">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Discount</div>
+                            <div class="text-xs font-extrabold text-oilred-600 font-mono">
+                                -<span x-text="editInvoice.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="editInvoice.discount_amount"></span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-200">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Net Receivable</div>
+                            <div class="text-xs font-black text-oil-800 font-mono">
+                                <span x-text="editInvoice.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="editInvoice.total_amount"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Notes / Terms</label>
+                    <textarea name="notes" rows="2" x-model="editInvoice.notes"
+                              class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. Delete / Cancel Confirmation Modal (With Locked Protection) -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Cancel or Delete Client Invoice</h3>
+                    <p class="text-[11px] text-slate-500" x-text="deleteInvoice.invoice_number"></p>
+                </div>
+            </div>
+
+            <!-- Locked Deletion State (If Approved / Paid) -->
+            <div x-show="deleteInvoice.is_locked" class="p-5 space-y-4 text-xs">
+                <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3">
+                    <i data-lucide="lock" class="w-5 h-5 text-amber-700 shrink-0 mt-0.5"></i>
+                    <div>
+                        <h4 class="font-bold">Invoice Locked from Deletion</h4>
+                        <p class="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                            Invoice <strong x-text="deleteInvoice.invoice_number"></strong> is currently marked as
+                            <span class="font-bold underline" x-text="deleteInvoice.status"></span>.
+                            To comply with Egyptian Free Zone statutory auditing and tax regulations, approved and fully settled commercial invoices cannot be removed.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex justify-end pt-2">
+                    <button type="button" @click="deleteModalOpen = false"
+                            class="px-4 py-2 font-bold bg-slate-800 text-white hover:bg-slate-900 rounded-xl">
+                        Understood
+                    </button>
+                </div>
+            </div>
+
+            <!-- Unlocked Deletion Workflow -->
+            <form x-show="!deleteInvoice.is_locked" method="post" :action="'/finance/client-invoices/' + deleteInvoice.id + '/delete/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-slate-600">
+                    Are you sure you want to proceed with invoice <strong class="text-oil-800" x-text="deleteInvoice.invoice_number"></strong> (<span x-text="deleteInvoice.client_name"></span>) for <strong class="font-mono" x-text="'$' + deleteInvoice.total_amount"></strong>?
+                </p>
+
+                <!-- Deletion Action Selector -->
+                <div class="space-y-2.5">
+                    <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50">
+                        <input type="radio" name="action" value="cancel" x-model="deleteInvoice.action" class="mt-0.5 text-oil-800 focus:ring-oil-500">
+                        <div>
+                            <span class="block font-bold text-slate-800">Soft Cancellation (Recommended)</span>
+                            <span class="block text-[11px] text-slate-500">Sets invoice status to Cancelled. Preserves linked line items and audit history.</span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3 rounded-xl border border-rose-200 bg-rose-50/30 cursor-pointer hover:bg-rose-50/60">
+                        <input type="radio" name="action" value="hard_delete" x-model="deleteInvoice.action" class="mt-0.5 text-oilred-600 focus:ring-oilred-500">
+                        <div>
+                            <span class="block font-bold text-oilred-700">Permanent Database Delete</span>
+                            <span class="block text-[11px] text-slate-500">Completely purges record. Automatically falls back to soft cancellation if referenced by protected records.</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="deleteModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                        Confirm Action
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 8. Add Line Item Modal -->
+    <div x-show="addItemModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addItemModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+             @click.away="addItemModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Add Item to Invoice</h3>
+                        <p class="text-[11px] text-slate-400" x-text="addItem.invoice_number"></p>
+                    </div>
+                </div>
+                <button type="button" @click="addItemModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form method="post" :action="'/finance/client-invoices/' + addItem.invoice_id + '/items/create/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="invoice" :value="addItem.invoice_id">
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Service Stream</label>
+                    <select name="line_type" x-model="addItem.line_type" required
+                            class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                        <option value="EQUIPMENT_RENTAL">Drilling Equipment Day-Rate Rental</option>
+                        <option value="MANPOWER_SUPPLY">Rig Crew Manpower Supply</option>
+                        <option value="TIMESHEET">Field Personnel Timesheet</option>
+                        <option value="TRIP_TICKET">Overland Logistics Trip Ticket</option>
+                        <option value="SPARE_PARTS">Warehouse Spare Parts / Consumables</option>
+                        <option value="PASS_THROUGH_SUPPLY">Third-Party Drop-Ship Pass-Through</option>
+                        <option value="OTHER">Standby / Demurrage / Lab Fees</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Description</label>
+                    <input type="text" name="description" x-model="addItem.description" required
+                           placeholder="e.g. 5'' Drill Pipe Rental (14 Days) / Wellsite Directional Drilling"
+                           class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Qty</label>
+                        <input type="number" step="0.01" min="0" name="quantity" x-model="addItem.quantity" @input="calculateAddItem()" required
+                               class="w-full px-2.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Unit</label>
+                        <input type="text" name="unit_of_measure" x-model="addItem.unit_of_measure" required
+                               placeholder="DAY, HRS, KM, TRIP"
+                               class="w-full px-2.5 py-2 font-mono text-center font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Unit Price ($)</label>
+                        <input type="number" step="0.01" min="0" name="unit_price" x-model="addItem.unit_price" @input="calculateAddItem()" required
+                               class="w-full px-2.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Live Subtotal -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <span class="font-bold text-slate-500 uppercase text-[10px]">Calculated Line Total</span>
+                    <span class="font-mono font-extrabold text-sm text-oil-800">$<span x-text="addItem.total_price"></span></span>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Operational Ref / Ticket # (Optional)</label>
+                    <input type="text" name="operational_reference" x-model="addItem.operational_reference"
+                           placeholder="e.g. TS-2026-001, TRP-042, PO-778"
+                           class="w-full px-3.5 py-2 font-mono border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="addItemModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Add Line Item
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 9. Delete Line Item Confirmation Modal -->
+    <div x-show="deleteItemModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteItemModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden"
+             @click.away="deleteItemModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-9 h-9 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Remove Line Item</h3>
+                    <p class="text-[10px] text-slate-500" x-text="deleteItem.invoice_number"></p>
+                </div>
+            </div>
+
+            <form method="post" :action="'/finance/client-invoices/items/' + deleteItem.id + '/delete/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-slate-600 leading-relaxed">
+                    Are you sure you want to delete <strong class="text-oil-800" x-text="deleteItem.description"></strong>?
+                    The invoice subtotal and tax totals will be automatically recalculated.
+                </p>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="deleteItemModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                        Remove Item
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

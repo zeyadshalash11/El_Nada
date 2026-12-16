@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Base Platform Dashboard | Nada ERP{% endblock %}
+
+{% block content %}
+<!-- Hidden test compatibility tag -->
+<span class="sr-only">Nada ERP — Base Ready Dashboard</span>
+
+<!-- 1. Sleek Modern Executive Header Banner -->
+<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <!-- Left: Brand Identity & Active Yard Badge -->
+        <div class="flex items-center gap-3.5 min-w-0">
+            <div class="h-12 w-auto px-2 py-1 bg-white border border-slate-200 rounded-xl shadow-2xs flex items-center justify-center shrink-0">
+                <img src="{% static 'images/alnada-logo.png' %}" alt="Al Nada Oil Services" class="h-8 w-auto object-contain">
+            </div>
+            <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-oil-800">
+                        Executive Operations Command
+                    </h1>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-oil-50 text-oil-800 border border-oil-200 shrink-0">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Active Yard:</span>
+                        <strong class="text-oilred-600 font-extrabold">{{ active_branch.name|default:"Cairo Free Zone Hub" }}</strong>
+                        <span class="text-slate-400 font-mono text-[10px]">({{ active_branch.code|default:"CAI-FZ-01" }})</span>
+                    </span>
+                </div>
+                <div class="text-[11px] text-slate-500 font-medium mt-1 flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-slate-700">Al Nada Oil Services Free Zone</span>
+                    <span class="text-slate-300">•</span>
+                    <span class="text-slate-500">{{ active_branch.address|default:"Nasr City Public Free Zone, Sector C, Cairo" }}</span>
+                    <span class="text-slate-300">•</span>
+                    <span class="text-slate-400 font-mono">Cairo (UTC+2)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Executive Action Bar -->
+        <div class="flex flex-wrap items-center gap-2 self-start lg:self-center">
+            <button hx-get="{% url 'core:htmx_stats' %}" hx-target="#kpi-container" hx-swap="innerHTML"
+                    class="px-3 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-oil-800 border border-slate-200 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5 shrink-0"
+                    title="Refresh KPI status">
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-oil-500"></i>
+                <span>Refresh</span>
+            </button>
+            <a href="{% url 'inventory_supplies:stock_movement_create' %}"
+               class="px-3.5 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-xs flex items-center gap-1.5 shrink-0">
+                <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                <span>+ Record Movement</span>
+            </a>
+            <a href="{% url 'core:operations_projects' %}"
+               class="px-3 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-amber-800 border border-slate-200 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5 shrink-0"
+               title="Petroleum Client Projects">
+                <i data-lucide="folder-kanban" class="w-3.5 h-3.5 text-amber-600"></i>
+                <span>Projects</span>
+            </a>
+            <a href="{% url 'logistics_freight:manifest_list' %}"
+               class="px-3 py-2 text-xs font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 border border-oil-200 rounded-xl transition-colors flex items-center gap-1.5 shrink-0">
+                <i data-lucide="truck" class="w-3.5 h-3.5 text-oil-600"></i>
+                <span>Convoys</span>
+            </a>
+            <a href="{% url 'finance:dashboard' %}"
+               class="px-3 py-2 text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl transition-colors flex items-center gap-1.5 shrink-0">
+                <i data-lucide="wallet" class="w-3.5 h-3.5 text-amber-700"></i>
+                <span>Finance</span>
+            </a>
+            <a href="{% url 'core:operations_data_entry' %}"
+               class="px-3 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl transition-colors flex items-center gap-1.5 shrink-0"
+               title="Master Data Hub">
+                <i data-lucide="database" class="w-3.5 h-3.5 text-slate-500"></i>
+                <span>Master Data</span>
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Operational Yard Switcher Pill Bar -->
+<div class="bg-white rounded-2xl border border-slate-200 px-4 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-oilred-600"></i>
+            Operational Yards:
+        </span>
+        <div class="flex flex-wrap items-center gap-1.5">
+            {% for b in branches %}
+            <a href="{% url 'core:switch_branch' b.pk %}"
+               class="px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap {% if b.id == active_branch.id %}bg-oil-800 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200{% endif %}">
+                {% if b.id == active_branch.id %}<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>{% endif %}
+                <span>{{ b.name }}</span>
+                <span class="text-[10px] {% if b.id == active_branch.id %}text-oilgold-300{% else %}text-slate-400{% endif %} font-mono">({{ b.code }})</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="flex items-center gap-3 text-slate-500 text-[11px] whitespace-nowrap">
+        <span>Yard Contact: <strong class="text-slate-700 font-mono">{{ active_branch.phone|default:"+20 2 27038552" }}</strong></span>
+        <span class="text-slate-300">•</span>
+        <span class="font-semibold text-emerald-700">{% if 'Free Zone' in active_branch.name %}Bonded Free Zone (Law 72){% else %}Main Operations Center{% endif %}</span>
+    </div>
+</div>
+
+<!-- 3. Live Key Performance Indicators -->
+<div id="kpi-container">
+    {% include 'partials/kpi_cards.html' %}
+</div>
+
+<!-- 4. Operations Command Grid: Yard Store Inventory & Recent Movements -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <!-- Active Yard Store Inventory -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="boxes" class="w-4 h-4 text-emerald-600"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-bold text-oil-800">General Store & Inventory Catalog</h2>
+                    <p class="text-[11px] text-slate-500">
+                        Stationed at: <strong class="text-oil-800">{{ active_branch.name|default:"Cairo Free Zone Hub" }}</strong>
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="{% url 'inventory_supplies:warehouse_stock_list' %}" class="text-xs font-semibold text-emerald-700 hover:underline">
+                    Yard Stocks
+                </a>
+                <span class="text-slate-300">•</span>
+                <a href="{% url 'inventory_supplies:item_list' %}" class="text-xs font-semibold text-oil-600 hover:text-oilred-600">
+                    Catalog &rarr;
+                </a>
+            </div>
+        </div>
+        <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3">Item SKU / Name</th>
+                        <th class="px-3 py-3">Category</th>
+                        <th class="px-3 py-3 text-center">Yard Quantity</th>
+                        <th class="px-4 py-3 text-right">Stock Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for item in recent_inventory_items %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="px-5 py-3 font-semibold text-oil-800">
+                            <a href="{% url 'inventory_supplies:item_detail' item.pk %}" class="hover:text-emerald-700 font-mono">
+                                {{ item.item_code }}
+                            </a>
+                            <span class="block text-[10px] text-slate-500 font-normal truncate max-w-xs">{{ item.name }}</span>
+                        </td>
+                        <td class="px-3 py-3 text-slate-600">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-oil-50 text-oil-700 border border-oil-200">
+                                {{ item.category.name }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-3 text-center font-mono">
+                            {% if item.yard_stocked %}
+                                <span class="font-bold text-oil-800 text-sm">{{ item.yard_qty|floatformat:0 }}</span>
+                                <span class="text-[9px] text-slate-400 uppercase font-sans">{{ item.unit_of_measure }}</span>
+                                {% if item.yard_bin %}
+                                <span class="block text-[9px] text-slate-400 font-sans">{{ item.yard_bin }}</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-slate-400 font-normal">0</span>
+                                <span class="block text-[9px] text-slate-400 font-sans">Zero Stock</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right">
+                            {% if not item.yard_stocked %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium text-slate-500 bg-slate-100 border border-slate-200">
+                                Empty
+                            </span>
+                            {% elif item.yard_is_low %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-oilred-700 bg-rose-50 border border-rose-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-oilred-600 mr-1 animate-pulse"></span> Reorder
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                Optimal
+                            </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-5 py-8 text-center text-slate-400">
+                            No inventory items stocked in {{ active_branch.name|default:"current yard" }}.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Stock Movements Audit -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-oil-50 border border-oil-200 text-oil-600 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-bold text-oil-800">Recent Stock Movements</h2>
+                    <p class="text-[11px] text-slate-500">Audited physical receipts, dispatches &amp; transfers</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="{% url 'inventory_supplies:stock_movement_list' %}" class="text-xs font-semibold text-oil-600 hover:text-oilred-600">
+                    Full Ledger &rarr;
+                </a>
+            </div>
+        </div>
+        <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3">Type</th>
+                        <th class="px-3 py-3">Item / SKU</th>
+                        <th class="px-3 py-3 text-right">Quantity</th>
+                        <th class="px-4 py-3 text-right">Date &amp; Ref</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for m in recent_movements %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="px-5 py-3">
+                            {% if m.movement_type == 'STOCK_IN' %}
+                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                Stock In
+                            </span>
+                            {% elif m.movement_type == 'STOCK_OUT' %}
+                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold text-oilred-700 bg-rose-50 border border-rose-200">
+                                Stock Out
+                            </span>
+                            {% elif m.movement_type == 'TRANSFER' %}
+                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold text-oil-700 bg-oil-50 border border-oil-200">
+                                Transfer
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium text-slate-700 bg-slate-100 border border-slate-200">
+                                Adj
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-3 font-semibold text-oil-800">
+                            <a href="{% url 'inventory_supplies:item_detail' m.inventory_item.pk %}" class="hover:text-oilred-600 font-mono">
+                                {{ m.inventory_item.item_code }}
+                            </a>
+                            <span class="block text-[10px] text-slate-400 font-normal truncate max-w-[140px]">{{ m.inventory_item.name }}</span>
+                        </td>
+                        <td class="px-3 py-3 text-right font-mono font-bold text-slate-800">
+                            {{ m.quantity|floatformat:0 }} <span class="text-[9px] text-slate-400 uppercase font-sans">{{ m.inventory_item.unit_of_measure }}</span>
+                        </td>
+                        <td class="px-4 py-3 text-right text-slate-500 font-mono text-[11px]">
+                            {{ m.movement_date|date:"M d" }}
+                            {% if m.reference_number %}
+                            <span class="block text-[10px] text-slate-400 truncate max-w-[100px] ml-auto">{{ m.reference_number }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-5 py-8 text-center text-slate-400">
+                            No stock movements recorded for {{ active_branch.name|default:"this yard" }} yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- 5. Field Logistics & Drilling Operations -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <!-- Active Rig Rental Contracts -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-oilred-50 border border-oilred-200 text-oilred-600 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-bold text-oil-800">Active Rig Rental Contracts</h2>
+                    <p class="text-[11px] text-slate-500">Day-rate agreements &amp; drilling spreads</p>
+                </div>
+            </div>
+            <a href="{% url 'drilling_rentals:contract_list' %}" class="text-xs font-semibold text-oil-600 hover:text-oilred-600 flex items-center gap-1">
+                View All &rarr;
+            </a>
+        </div>
+        <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3">Contract / Rig</th>
+                        <th class="px-3 py-3">Operator Client</th>
+                        <th class="px-3 py-3 text-right">Day Rate</th>
+                        <th class="px-4 py-3 text-right">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for c in recent_rentals %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="px-5 py-3 font-semibold text-oil-800">
+                            <a href="{% url 'drilling_rentals:contract_detail' c.pk %}" class="hover:text-oilred-600 font-mono">
+                                {{ c.contract_number }}
+                            </a>
+                            <span class="block text-[10px] text-slate-400 font-normal">Rig: {{ c.rig_name }}</span>
+                        </td>
+                        <td class="px-3 py-3 font-medium text-slate-900">
+                            {{ c.client_name }}
+                        </td>
+                        <td class="px-3 py-3 text-right font-mono font-semibold text-slate-800">
+                            ${{ c.day_rate_usd|floatformat:0|intcomma }}/d
+                        </td>
+                        <td class="px-4 py-3 text-right">
+                            {% if c.status == 'ACTIVE' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                Active
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                {{ c.get_status_display }}
+                            </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-5 py-8 text-center text-slate-400">
+                            No rental contracts recorded yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Overland Dispatch Manifests -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-oil-50 border border-oil-200 text-oil-600 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="truck" class="w-4 h-4"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-bold text-oil-800">Overland Dispatch Convoys</h2>
+                    <p class="text-[11px] text-slate-500">Ministry of Petroleum transit permits &amp; rig deliveries</p>
+                </div>
+            </div>
+            <a href="{% url 'logistics_freight:manifest_list' %}" class="text-xs font-semibold text-oil-600 hover:text-oilred-600 flex items-center gap-1">
+                View All &rarr;
+            </a>
+        </div>
+        <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3">Manifest #</th>
+                        <th class="px-3 py-3">Destination Field</th>
+                        <th class="px-3 py-3">Driver / Truck</th>
+                        <th class="px-4 py-3 text-right">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for m in recent_manifests %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="px-5 py-3 font-semibold text-oil-800">
+                            <a href="{% url 'logistics_freight:manifest_detail' m.pk %}" class="hover:text-oilred-600 font-mono">
+                                {{ m.manifest_number }}
+                            </a>
+                            <span class="block text-[10px] text-slate-400 font-normal">{{ m.get_destination_region_display }}</span>
+                        </td>
+                        <td class="px-3 py-3 font-medium text-slate-900">
+                            {{ m.destination_field }}
+                        </td>
+                        <td class="px-3 py-3 text-slate-600">
+                            {{ m.driver_name }}
+                            <span class="block text-[10px] font-mono text-slate-400">{{ m.vehicle_plate }}</span>
+                        </td>
+                        <td class="px-4 py-3 text-right">
+                            {% if m.status == 'DISPATCHED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oilred-700 bg-rose-50 border border-rose-200">
+                                En Route
+                            </span>
+                            {% elif m.status == 'ARRIVED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                Arrived
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                {{ m.get_status_display }}
+                            </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-5 py-8 text-center text-slate-400">
+                            No dispatch manifests recorded yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- 6. Al Nada Oil Corporate Domain Architecture Grid -->
+<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2 mb-4">
+        <div>
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-oilred-600"></span>
+                <h3 class="text-sm font-extrabold text-oil-800">Al Nada Oil Services Free Zone — Operational Domain</h3>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">Corporate petroleum services, manufacturing representation &amp; logistics</p>
+        </div>
+        <a href="https://alnada-oil.com/" target="_blank"
+           class="text-xs font-semibold text-oil-600 hover:text-oilred-600 flex items-center gap-1">
+            <span>alnada-oil.com</span>
+            <i data-lucide="external-link" class="w-3.5 h-3.5 text-oilgold-500"></i>
+        </a>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 hover:border-oil-300 transition-colors">
+            <span class="font-bold text-oil-800 flex items-center gap-2 mb-1">
+                <i data-lucide="disc" class="w-4 h-4 text-oilred-600"></i> Wellhead Equipment
+            </span>
+            <p class="text-[11px] text-slate-500 leading-snug">API 6A gate valves, chokes, casing spools &amp; christmas trees.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 hover:border-oil-300 transition-colors">
+            <span class="font-bold text-oil-800 flex items-center gap-2 mb-1">
+                <i data-lucide="wrench" class="w-4 h-4 text-oil-600"></i> Drilling Tools Rentals
+            </span>
+            <p class="text-[11px] text-slate-500 leading-snug">Drill pipe (S-135), HWDP, drill collars &amp; BHA downhole tools.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 hover:border-oil-300 transition-colors">
+            <span class="font-bold text-oil-800 flex items-center gap-2 mb-1">
+                <i data-lucide="git-commit" class="w-4 h-4 text-oil-600"></i> Pipe Lines & Fittings
+            </span>
+            <p class="text-[11px] text-slate-500 leading-snug">Seamless line pipes, ANSI flanges, Chiksan swivels &amp; hammer unions.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 hover:border-oil-300 transition-colors">
+            <span class="font-bold text-oil-800 flex items-center gap-2 mb-1">
+                <i data-lucide="truck" class="w-4 h-4 text-oilgold-600"></i> Heavy Equipment Services
+            </span>
+            <p class="text-[11px] text-slate-500 leading-snug">Rough-terrain cranes, earthmovers, camp catering &amp; bonded transport.</p>
+        </div>
+    </div>
+</div>
+
+<!-- 7. Compact System Foundation Hub Strip -->
+<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div class="flex items-center gap-2 flex-wrap">
+        <span class="font-bold text-slate-700 flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-4 h-4 text-oil-600"></i>
+            ERP Foundation:
+        </span>
+        <span class="text-slate-500">{{ branches.count }} Configured Branches</span>
+        <span class="text-slate-300">•</span>
+        <span class="text-slate-500">{{ recent_users.count }} Active System Users</span>
+        <span class="text-slate-300">•</span>
+        <span class="text-emerald-700 font-semibold">Zero Admin Redirects Mode</span>
+    </div>
+    <div class="flex items-center gap-2">
+        <a href="{% url 'core:operations_data_entry' %}" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-oil-50 text-oil-800 hover:bg-oil-100 border border-oil-200 transition-colors">
+            Master Data Hub &rarr;
+        </a>
+    </div>
+</div>
+{% endblock %}

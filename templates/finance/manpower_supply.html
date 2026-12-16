@@ -1,0 +1,904 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Manpower Supply &amp; Rig Crew Timesheets | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModalOpen: false,
+    editModalOpen: false,
+    deleteModalOpen: false,
+    loadingEdit: false,
+
+    // Add Timesheet State & Reactive 1.5x Overtime Engine
+    addTs: {
+        entry_number: '',
+        employee_name: '',
+        role_title: '',
+        date: new Date().toISOString().split('T')[0],
+        client: '',
+        project: '',
+        site: '',
+        hours_regular: '8.00',
+        hours_overtime: '0.00',
+        day_rate: '0.00',
+        hourly_rate: '0.00',
+        is_billed: false,
+        total_hours: 8.0,
+        regular_amount: '0.00',
+        overtime_amount: '0.00',
+        billable_amount: '0.00',
+        over_limit: false
+    },
+
+    // Edit Timesheet State & Dynamic JSON Hydration
+    editTs: {
+        id: '',
+        entry_number: '',
+        employee_name: '',
+        role_title: '',
+        date: '',
+        client: '',
+        project: '',
+        site: '',
+        hours_regular: '8.00',
+        hours_overtime: '0.00',
+        day_rate: '0.00',
+        hourly_rate: '0.00',
+        is_billed: false,
+        total_hours: 8.0,
+        regular_amount: '0.00',
+        overtime_amount: '0.00',
+        billable_amount: '0.00',
+        over_limit: false
+    },
+
+    // Delete Timesheet State
+    deleteTs: {
+        id: '',
+        entry_number: '',
+        employee_name: '',
+        is_billed: false
+    },
+
+    // Reactive Computation Engine for Timesheet Billing
+    calculateAdd() {
+        const hReg = parseFloat(this.addTs.hours_regular) || 0;
+        const hOt = parseFloat(this.addTs.hours_overtime) || 0;
+        const dayRate = parseFloat(this.addTs.day_rate) || 0;
+        const hrRate = parseFloat(this.addTs.hourly_rate) || 0;
+
+        const totalHrs = hReg + hOt;
+        this.addTs.total_hours = totalHrs;
+        this.addTs.over_limit = totalHrs > 24.0;
+
+        let regAmt = 0;
+        let otAmt = 0;
+
+        if (dayRate > 0) {
+            regAmt = dayRate;
+            otAmt = hrRate > 0 ? (hOt * hrRate * 1.5) : 0;
+        } else {
+            regAmt = hReg * hrRate;
+            otAmt = hOt * hrRate * 1.5;
+        }
+
+        this.addTs.regular_amount = regAmt.toFixed(2);
+        this.addTs.overtime_amount = otAmt.toFixed(2);
+        this.addTs.billable_amount = (regAmt + otAmt).toFixed(2);
+    },
+
+    calculateEdit() {
+        const hReg = parseFloat(this.editTs.hours_regular) || 0;
+        const hOt = parseFloat(this.editTs.hours_overtime) || 0;
+        const dayRate = parseFloat(this.editTs.day_rate) || 0;
+        const hrRate = parseFloat(this.editTs.hourly_rate) || 0;
+
+        const totalHrs = hReg + hOt;
+        this.editTs.total_hours = totalHrs;
+        this.editTs.over_limit = totalHrs > 24.0;
+
+        let regAmt = 0;
+        let otAmt = 0;
+
+        if (dayRate > 0) {
+            regAmt = dayRate;
+            otAmt = hrRate > 0 ? (hOt * hrRate * 1.5) : 0;
+        } else {
+            regAmt = hReg * hrRate;
+            otAmt = hOt * hrRate * 1.5;
+        }
+
+        this.editTs.regular_amount = regAmt.toFixed(2);
+        this.editTs.overtime_amount = otAmt.toFixed(2);
+        this.editTs.billable_amount = (regAmt + otAmt).toFixed(2);
+    },
+
+    openAdd() {
+        this.addTs = {
+            entry_number: '',
+            employee_name: '',
+            role_title: '',
+            date: new Date().toISOString().split('T')[0],
+            client: '',
+            project: '',
+            site: '',
+            hours_regular: '8.00',
+            hours_overtime: '0.00',
+            day_rate: '0.00',
+            hourly_rate: '0.00',
+            is_billed: false,
+            total_hours: 8.0,
+            regular_amount: '0.00',
+            overtime_amount: '0.00',
+            billable_amount: '0.00',
+            over_limit: false
+        };
+        this.calculateAdd();
+        this.addModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openEdit(id, fallbackData) {
+        this.loadingEdit = true;
+        if (fallbackData) {
+            this.editTs = Object.assign({}, fallbackData);
+        }
+        this.editTs.id = id;
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+
+        fetch('/finance/manpower-supply/' + id + '/edit/?format=json')
+            .then(res => res.json())
+            .then(data => {
+                this.editTs = {
+                    id: data.id,
+                    entry_number: data.entry_number || '',
+                    employee_name: data.employee_name || '',
+                    role_title: data.role_title || '',
+                    date: data.date || '',
+                    client: data.client || '',
+                    project: data.project || '',
+                    site: data.site || '',
+                    hours_regular: data.hours_regular || '8.00',
+                    hours_overtime: data.hours_overtime || '0.00',
+                    day_rate: data.day_rate || '0.00',
+                    hourly_rate: data.hourly_rate || '0.00',
+                    is_billed: data.is_billed === true
+                };
+                this.loadingEdit = false;
+                this.calculateEdit();
+                this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+            })
+            .catch(err => {
+                console.error('Failed to load timesheet entry:', err);
+                this.loadingEdit = false;
+            });
+    },
+
+    openDelete(id, entryNumber, employeeName, isBilled) {
+        this.deleteTs = {
+            id: id,
+            entry_number: entryNumber,
+            employee_name: employeeName,
+            is_billed: isBilled === true
+        };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'finance:dashboard' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Finance Command
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Stream 2: Manpower Supply Billing
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Manpower Supply &amp; Rig Crew Timesheets
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Certified drilling supervisors, mud engineers, NDT technicians, 1.5x overtime billing engine, and client timesheet locks.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="openAdd()"
+                        class="px-4 py-2.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ Log Timesheet</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <!-- KPI 1: Total Recorded Shifts -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="clipboard-list" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Logged Shifts</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">{{ total_count|default:timesheets.count }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 2: Billed & Invoiced -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Billed on Invoice</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">{{ billed_count }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 3: Unbilled / Pending Invoicing -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="clock" class="w-5 h-5 text-amber-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Unbilled Ready</p>
+                <p class="text-lg font-extrabold text-amber-800 font-mono">{{ unbilled_count }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 4: Total Logged Hours & Overtime -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
+                <i data-lucide="activity" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Field Hours</p>
+                <p class="text-lg font-extrabold text-purple-900 font-mono">
+                    {{ total_regular_hours|floatformat:0 }}h <span class="text-xs font-semibold text-purple-600 font-mono">(+{{ total_overtime_hours|floatformat:0 }}h OT)</span>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-2xl">
+                <!-- Search Query -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}"
+                           placeholder="Search crew name, trade role, timesheet #, site..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+
+                <!-- Status Filter -->
+                <select name="status" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Billing Statuses</option>
+                    <option value="unbilled" {% if status_filter == 'unbilled' %}selected{% endif %}>Unbilled (Pending Invoice)</option>
+                    <option value="billed" {% if status_filter == 'billed' %}selected{% endif %}>Billed (Locked)</option>
+                </select>
+
+                <!-- Client Filter -->
+                <select name="client" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700 max-w-[180px]">
+                    <option value="">All Clients</option>
+                    {% for c in clients %}
+                    <option value="{{ c.pk }}" {% if selected_client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">
+                    Filter
+                </button>
+                {% if search_query or status_filter or selected_client %}
+                <a href="{% url 'finance:manpower_supply_list' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium whitespace-nowrap">
+                Showing <span class="font-bold text-oil-800">{{ timesheets|length }}</span> timesheet{{ timesheets|length|pluralize }}
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3.5">Timesheet # &amp; Date</th>
+                        <th class="px-3 py-3.5">Personnel &amp; Trade Role</th>
+                        <th class="px-3 py-3.5">Client &amp; Project</th>
+                        <th class="px-3 py-3.5">Site / Rig Location</th>
+                        <th class="px-3 py-3.5 text-center">Regular Hours</th>
+                        <th class="px-3 py-3.5 text-center">Overtime (1.5x)</th>
+                        <th class="px-3 py-3.5 text-right">Agreed Rate</th>
+                        <th class="px-3 py-3.5 text-right">Billable Total</th>
+                        <th class="px-3 py-3.5 text-center">Billing Lock</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for ts in timesheets %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <!-- Timesheet # & Date -->
+                        <td class="px-5 py-3">
+                            <div class="font-bold text-oil-800 font-mono">{{ ts.entry_number }}</div>
+                            <div class="text-slate-400 text-[11px] font-mono">{{ ts.date|date:"Y-m-d" }}</div>
+                        </td>
+
+                        <!-- Personnel & Role -->
+                        <td class="px-3 py-3">
+                            <div class="font-bold text-slate-900">{{ ts.employee_name }}</div>
+                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-oil-50 text-oil-700 border border-oil-200">
+                                {{ ts.role_title }}
+                            </span>
+                        </td>
+
+                        <!-- Client & Project -->
+                        <td class="px-3 py-3">
+                            <div class="font-bold text-slate-800">{{ ts.client.name }}</div>
+                            <div class="text-slate-400 text-[10px]">{{ ts.project.name|default:"Field Campaign" }}</div>
+                        </td>
+
+                        <!-- Site / Rig -->
+                        <td class="px-3 py-3">
+                            <div class="font-medium text-slate-800">{{ ts.site.name }}</div>
+                            <div class="text-[10px] text-slate-400">{{ ts.site.get_region_display }}</div>
+                        </td>
+
+                        <!-- Regular Hours -->
+                        <td class="px-3 py-3 text-center font-mono font-semibold text-slate-700">
+                            {{ ts.hours_regular }}h
+                        </td>
+
+                        <!-- Overtime Hours -->
+                        <td class="px-3 py-3 text-center">
+                            {% if ts.hours_overtime > 0 %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                <i data-lucide="zap" class="w-3 h-3 text-purple-500"></i>
+                                {{ ts.hours_overtime }}h (1.5x)
+                            </span>
+                            {% else %}
+                            <span class="text-slate-400 font-mono text-[11px]">-</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Rates -->
+                        <td class="px-3 py-3 text-right font-mono text-[11px] text-slate-600">
+                            {% if ts.day_rate > 0 %}
+                            <div>${{ ts.day_rate|floatformat:2|intcomma }}<span class="text-[9px] text-slate-400">/day</span></div>
+                            {% endif %}
+                            {% if ts.hourly_rate > 0 %}
+                            <div class="text-slate-400">${{ ts.hourly_rate|floatformat:2|intcomma }}<span class="text-[9px]">/hr</span></div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Billable Total -->
+                        <td class="px-3 py-3 text-right font-mono font-bold text-oil-800">
+                            ${{ ts.calculate_billable_amount|floatformat:2|intcomma }}
+                        </td>
+
+                        <!-- Status / Lock Badge -->
+                        <td class="px-3 py-3 text-center">
+                            {% if ts.is_billed %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-help"
+                                  title="Billed under formal client invoice (Locked against editing & deletion)">
+                                <i data-lucide="lock" class="w-3 h-3 text-emerald-600"></i>
+                                Billed (Invoiced)
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 cursor-help"
+                                  title="Unbilled: Shift recorded and waiting to be included on client invoice">
+                                <i data-lucide="clock" class="w-3 h-3 text-amber-600"></i>
+                                Ready to Bill
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Actions -->
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                {% if ts.is_billed %}
+                                <span class="px-2.5 py-1 text-[11px] font-semibold bg-slate-100 text-slate-400 rounded-lg inline-flex items-center gap-1 cursor-not-allowed"
+                                      title="Timesheet is locked under a formal invoice">
+                                    <i data-lucide="lock" class="w-3 h-3"></i>
+                                    <span>Locked</span>
+                                </span>
+                                {% else %}
+                                <button type="button"
+                                        @click="openEdit('{{ ts.pk }}', {
+                                            id: '{{ ts.pk }}',
+                                            entry_number: '{{ ts.entry_number|escapejs }}',
+                                            employee_name: '{{ ts.employee_name|escapejs }}',
+                                            role_title: '{{ ts.role_title|escapejs }}',
+                                            date: '{{ ts.date|date:'Y-m-d' }}',
+                                            client: '{{ ts.client_id }}',
+                                            project: '{{ ts.project_id|default:'' }}',
+                                            site: '{{ ts.site_id }}',
+                                            hours_regular: '{{ ts.hours_regular }}',
+                                            hours_overtime: '{{ ts.hours_overtime }}',
+                                            day_rate: '{{ ts.day_rate }}',
+                                            hourly_rate: '{{ ts.hourly_rate }}',
+                                            is_billed: false
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button" @click="openDelete('{{ ts.pk }}', '{{ ts.entry_number|escapejs }}', '{{ ts.employee_name|escapejs }}', false)"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Delete</span>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="users" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No crew timesheets logged</p>
+                                <p class="text-xs text-slate-400">Record daily shift tickets for drilling supervisors, engineers, and specialists.</p>
+                                <button type="button" @click="openAdd()" class="mt-2 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl">
+                                    + Log Timesheet
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 4. Pagination Controls -->
+        {% if is_paginated %}
+        <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+            <div class="text-slate-500">
+                Page <span class="font-bold text-oil-800">{{ page_obj.number }}</span> of <span class="font-bold text-oil-800">{{ paginator.num_pages }}</span>
+                <span class="text-slate-400 ml-1">({{ paginator.count }} total)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    &larr; Previous
+                </a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    Next &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 5. Add Timesheet Modal (With 1.5x Overtime Engine) -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="users" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Log Crew Timesheet Entry</h3>
+                        <p class="text-[11px] text-slate-400">Record personnel shift, regular/overtime hours, and billing rates</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{% url 'finance:manpower_supply_create' %}" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <!-- Identification & Date -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Timesheet # <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="entry_number" x-model="addTs.entry_number" required
+                               placeholder="e.g. TS-2026-GUPCO-014"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Service Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="date" x-model="addTs.date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Personnel & Trade Role -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Personnel Name <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="employee_name" x-model="addTs.employee_name" required
+                               placeholder="e.g. Eng. Mahmoud Abdel-Aziz"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Trade Role / Specialization <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="role_title" x-model="addTs.role_title" required
+                               placeholder="e.g. Senior Directional Driller"
+                               list="trade_roles_list"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                        <datalist id="trade_roles_list">
+                            <option value="Senior Directional Driller">
+                            <option value="Drilling Supervisor (Company Man)">
+                            <option value="Mud Engineer">
+                            <option value="NDT Level III Inspector">
+                            <option value="Wellsite Geologist">
+                            <option value="Rig Electrician">
+                            <option value="Chief Mechanic">
+                            <option value="HSE Specialist">
+                            <option value="Rigger / Derrickman">
+                        </datalist>
+                    </div>
+                </div>
+
+                <!-- Contract Hierarchy -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Operator <span class="text-oilred-600">*</span></label>
+                        <select name="client" x-model="addTs.client" required
+                                class="w-full px-3 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Operator...</option>
+                            {% for c in clients %}
+                            <option value="{{ c.pk }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Assigned Project</label>
+                        <select name="project" x-model="addTs.project"
+                                class="w-full px-3 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / Field Campaign</option>
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Site / Rig Pad <span class="text-oilred-600">*</span></label>
+                        <select name="site" x-model="addTs.site" required
+                                class="w-full px-3 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Site...</option>
+                            {% for st in sites %}
+                            <option value="{{ st.pk }}">{{ st.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Shift Hours & 1.5x Overtime Engine -->
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-oil-800 text-xs flex items-center gap-1.5">
+                            <i data-lucide="clock" class="w-3.5 h-3.5 text-oil-600"></i>
+                            Shift Working Hours &amp; Rate Structure
+                        </span>
+                        <!-- 24h Limit Alert -->
+                        <span class="text-[11px] font-mono font-bold"
+                              :class="addTs.over_limit ? 'text-oilred-600 animate-bounce' : 'text-slate-600'">
+                            Total: <span x-text="addTs.total_hours"></span>h / 24.0h
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Regular Hours</label>
+                            <input type="number" step="0.25" min="0" max="24" name="hours_regular" x-model="addTs.hours_regular" @input="calculateAdd()" required
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Overtime (1.5x)</label>
+                            <input type="number" step="0.25" min="0" max="24" name="hours_overtime" x-model="addTs.hours_overtime" @input="calculateAdd()" required
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Shift Day Rate ($)</label>
+                            <input type="number" step="0.01" min="0" name="day_rate" x-model="addTs.day_rate" @input="calculateAdd()"
+                                   placeholder="0.00"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Hourly Rate ($)</label>
+                            <input type="number" step="0.01" min="0" name="hourly_rate" x-model="addTs.hourly_rate" @input="calculateAdd()"
+                                   placeholder="0.00"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Shift Limit Error Banner -->
+                    <div x-show="addTs.over_limit" class="p-2 rounded-lg bg-rose-100 text-oilred-700 text-[11px] font-bold flex items-center gap-1.5">
+                        <i data-lucide="alert-octagon" class="w-4 h-4 shrink-0"></i>
+                        <span>Validation Error: Total logged daily hours cannot exceed 24.00 hours.</span>
+                    </div>
+
+                    <!-- Computed Real-Time Billable Preview -->
+                    <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 text-center">
+                        <div class="bg-white p-2 rounded-lg border border-slate-200">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Regular Pay</div>
+                            <div class="text-xs font-extrabold text-oil-800 font-mono">$<span x-text="addTs.regular_amount"></span></div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-200">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">1.5x Overtime</div>
+                            <div class="text-xs font-extrabold text-purple-700 font-mono">$<span x-text="addTs.overtime_amount"></span></div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-200">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Total Billable</div>
+                            <div class="text-xs font-black text-emerald-700 font-mono">$<span x-text="addTs.billable_amount"></span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Billed Checkbox & Explanation -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <label class="inline-flex items-start sm:items-center gap-2.5 cursor-pointer font-bold text-slate-800">
+                        <input type="checkbox" name="is_billed" value="true" x-model="addTs.is_billed"
+                               class="mt-0.5 sm:mt-0 w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                        <span class="text-xs">Mark as Billed under formal client invoice</span>
+                    </label>
+                    <div class="text-[11px] text-slate-600 pl-6 space-y-1.5 bg-white p-3 rounded-xl border border-slate-200/80 leading-relaxed">
+                        <div class="font-bold text-oil-800 flex items-center gap-1.5 text-xs">
+                            <i data-lucide="help-circle" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+                            What does "Mark as Billed" mean?
+                        </div>
+                        <p class="text-slate-600">
+                            • <strong class="text-emerald-700">Checked (Billed):</strong> Check this only if this crew shift has already been issued on an official client invoice. The system will lock this entry from editing and deletion to protect your financial audit trail and prevent double-billing.
+                        </p>
+                        <p class="text-slate-600">
+                            • <strong class="text-amber-700">Unchecked (Ready):</strong> Leave unchecked if this shift hasn't been billed yet. It will stay in the open unbilled queue, ready for the next billing cycle.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit" :disabled="addTs.over_limit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-2xs">
+                        Create Timesheet Entry
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Edit Timesheet Modal (With Dynamic JSON Hydration) -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Crew Timesheet</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + (editTs.entry_number || 'timesheet...')"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div x-show="loadingEdit" class="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-3">
+                <div class="w-8 h-8 border-2 border-oil-200 border-t-oil-800 rounded-full animate-spin"></div>
+                <span class="text-xs font-semibold">Hydrating timesheet data from server...</span>
+            </div>
+
+            <!-- Edit Form -->
+            <form x-show="!loadingEdit" method="post" :action="'/finance/manpower-supply/' + editTs.id + '/edit/'" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <!-- Billed Lock Warning Banner -->
+                <div x-show="editTs.is_billed" class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2.5">
+                    <i data-lucide="lock" class="w-4 h-4 text-amber-700 shrink-0 mt-0.5"></i>
+                    <div class="text-[11px] space-y-1">
+                        <strong class="font-bold">Timesheet is Billed &amp; Locked:</strong>
+                        <p class="text-amber-800">This record has been marked as billed under an official client invoice. To prevent invoicing discrepancies and protect financial audit trails, billed entries cannot be modified or deleted.</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Timesheet Reference #</label>
+                        <input type="text" name="entry_number" x-model="editTs.entry_number" required :disabled="editTs.is_billed"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Service Date</label>
+                        <input type="date" name="date" x-model="editTs.date" required :disabled="editTs.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Personnel Name</label>
+                        <input type="text" name="employee_name" x-model="editTs.employee_name" required :disabled="editTs.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Trade Role</label>
+                        <input type="text" name="role_title" x-model="editTs.role_title" required :disabled="editTs.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Operator</label>
+                        <select name="client" x-model="editTs.client" required :disabled="editTs.is_billed"
+                                class="w-full px-3 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                            {% for c in clients %}
+                            <option value="{{ c.pk }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Project</label>
+                        <select name="project" x-model="editTs.project" :disabled="editTs.is_billed"
+                                class="w-full px-3 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                            <option value="">None / Campaign</option>
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Site / Rig Pad</label>
+                        <select name="site" x-model="editTs.site" required :disabled="editTs.is_billed"
+                                class="w-full px-3 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                            {% for st in sites %}
+                            <option value="{{ st.pk }}">{{ st.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Hours & Rates -->
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Regular Hours</label>
+                            <input type="number" step="0.25" min="0" max="24" name="hours_regular" x-model="editTs.hours_regular" @input="calculateEdit()" required :disabled="editTs.is_billed"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none disabled:bg-slate-100">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Overtime (1.5x)</label>
+                            <input type="number" step="0.25" min="0" max="24" name="hours_overtime" x-model="editTs.hours_overtime" @input="calculateEdit()" required :disabled="editTs.is_billed"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none disabled:bg-slate-100">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Day Rate ($)</label>
+                            <input type="number" step="0.01" min="0" name="day_rate" x-model="editTs.day_rate" @input="calculateEdit()" :disabled="editTs.is_billed"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none disabled:bg-slate-100">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Hourly Rate ($)</label>
+                            <input type="number" step="0.01" min="0" name="hourly_rate" x-model="editTs.hourly_rate" @input="calculateEdit()" :disabled="editTs.is_billed"
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none disabled:bg-slate-100">
+                        </div>
+                    </div>
+
+                    <!-- Computed Total -->
+                    <div class="pt-2 border-t border-slate-200 flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-600">Recomputed Billable Amount:</span>
+                        <span class="text-sm font-black text-oil-800 font-mono">$<span x-text="editTs.billable_amount"></span></span>
+                    </div>
+                </div>
+
+                <!-- Mark as Billed Option (When Unbilled) -->
+                <div x-show="!editTs.is_billed" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <label class="inline-flex items-start sm:items-center gap-2 cursor-pointer font-bold text-slate-800">
+                        <input type="checkbox" name="is_billed" value="true"
+                               class="mt-0.5 sm:mt-0 w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                        <span class="text-xs">Mark as Billed under formal client invoice</span>
+                    </label>
+                    <div class="text-[11px] text-slate-500 pl-6 space-y-1">
+                        <p class="text-slate-600">
+                            💡 <strong>What does this mean?</strong> Check this if you have issued the official client invoice for this shift. Saving will mark it as invoiced and lock it from further modifications.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit" :disabled="editTs.is_billed || editTs.over_limit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. Delete Timesheet Modal (Protected if Billed) -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Delete Timesheet Entry?</h3>
+                    <p class="text-[11px] text-slate-500" x-text="deleteTs.entry_number"></p>
+                </div>
+            </div>
+
+            <!-- Billed Protection Alert -->
+            <div x-show="deleteTs.is_billed" class="p-5 space-y-3 text-xs">
+                <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-oilred-800 text-[11px] font-semibold">
+                    This timesheet is marked as Billed on a Client Invoice. Deletion is prohibited by Al Nada financial governance rules.
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex justify-end">
+                    <button type="button" @click="deleteModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Close
+                    </button>
+                </div>
+            </div>
+
+            <!-- Deletion Confirmation Form -->
+            <form x-show="!deleteTs.is_billed" method="post" :action="'/finance/manpower-supply/' + deleteTs.id + '/delete/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-slate-600">
+                    Are you sure you want to permanently delete timesheet <strong class="text-oil-800" x-text="deleteTs.entry_number + ' (' + deleteTs.employee_name + ')'"></strong>?
+                </p>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                    This action will purge the logged daily shift hours from the active unbilled timesheet pool.
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="deleteModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                        Confirm Deletion
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

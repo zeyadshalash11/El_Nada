@@ -1,0 +1,367 @@
+{% load static humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobilization Manifest #{{ ticket.ticket_number }} | Al Nada Oil Services Free Zone</title>
+
+    <!-- Tailwind CSS CDN for high-fidelity screen preview -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        oil: {
+                            50: '#F4F7F9',
+                            500: '#2E88C0',
+                            800: '#253D4A',
+                            900: '#1B2C36',
+                        },
+                        oilred: {
+                            600: '#CC3333',
+                            700: '#AA0000',
+                        },
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+                        mono: ['"Roboto Mono"', 'ui-monospace', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        @media print {
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                font-size: 11pt;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-page {
+                box-shadow: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                max-width: 100% !important;
+                width: 100% !important;
+            }
+            table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+            }
+            thead {
+                display: table-header-group !important;
+            }
+            tr {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            .page-break-avoid {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            @page {
+                size: A4 portrait;
+                margin: 12mm 10mm;
+            }
+        }
+        @media screen {
+            body {
+                background-color: #EFF0F2;
+            }
+            .print-page {
+                max-width: 210mm;
+                min-height: 297mm;
+                margin: 20px auto;
+                background: white;
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-900 antialiased font-sans">
+
+    <!-- Screen Action Control Toolbar (Hidden during printing) -->
+    <header class="no-print sticky top-0 z-50 bg-oil-900 text-white border-b border-oil-800 px-6 py-3 shadow-md">
+        <div class="max-w-5xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <a href="{% url 'drilling_rentals:contract_detail' ticket.contract.pk %}"
+                   class="px-3 py-1.5 text-xs font-semibold bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors flex items-center gap-1.5">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    <span>Back to Contract</span>
+                </a>
+                <span class="text-xs text-slate-300 border-l border-white/20 pl-3">
+                    Mobilization Manifest: <strong class="font-mono text-white">{{ ticket.ticket_number }}</strong>
+                </span>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="text-xs text-slate-300 hidden sm:inline">Use browser print dialog (Ctrl+P / ⌘P)</span>
+                <button onclick="window.print()"
+                        class="px-5 py-2 text-xs font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl transition-all shadow-md flex items-center gap-2">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>Print Manifest / Dispatch Ticket</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Printable Manifest Page Container -->
+    <div class="print-page p-8 sm:p-10 border border-slate-200 rounded-sm">
+
+        <!-- 1. Corporate Official Header -->
+        <div class="border-b-2 border-oil-800 pb-5">
+            <div class="flex items-start justify-between gap-6">
+                <!-- Left: Corporate Logo & Entity Identification -->
+                <div class="flex items-start gap-4">
+                    <img src="{% static 'images/alnada-logo.png' %}" alt="Al Nada Oil Services Logo" class="h-16 w-auto object-contain">
+                    <div>
+                        <h1 class="text-lg font-black tracking-tight text-oil-800 uppercase">
+                            AL NADA OIL SERVICES <span class="text-oilred-600">FREE ZONE</span>
+                        </h1>
+                        <h2 class="text-xs font-bold text-slate-700 tracking-wide mt-0.5">
+                            شركة الندا لخدمات البترول — المنطقة الحرة
+                        </h2>
+                        <p class="text-[10px] text-slate-500 mt-1 max-w-md leading-tight">
+                            Downhole Tubular Rentals • Pressure Control Assemblies • Free Zone Bonded Logistics Hub<br>
+                            Operating under Egyptian Investment Law No. 72 of 2017 • Exemption Reference FZ-REG-01
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right: Contact & Commercial Hub Info -->
+                <div class="text-right text-[10px] text-slate-600 leading-tight">
+                    <p class="font-bold text-oil-800 text-[11px]">Cairo Free Zone Operations</p>
+                    <p>Public Free Zone, Nasr City, Sector C</p>
+                    <p>HQ: 118 St., No. 27, 3rd St., New Maadi, Cairo</p>
+                    <p>Tel: +20 2 27038552 | Hotline: +20 120 777 6793</p>
+                    <p class="text-oil-500 font-semibold mt-0.5">Sales@alnadaoil.com • www.alnada-oil.com</p>
+                </div>
+            </div>
+
+            <!-- Manifest Title Banner -->
+            <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
+                <div>
+                    <span class="text-[11px] font-extrabold uppercase tracking-widest text-oilred-600">Commercial Cargo Manifest & Field Release</span>
+                    <h3 class="text-base font-black text-oil-800 uppercase tracking-tight">
+                        EQUIPMENT MOBILIZATION / DISPATCH TICKET
+                    </h3>
+                </div>
+                <div class="text-right">
+                    <span class="block text-[10px] uppercase font-bold text-slate-400">Official Ticket #</span>
+                    <span class="font-mono text-base font-extrabold text-oil-800 tracking-wider">{{ ticket.ticket_number }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Logistics & Operational Metadata Grid -->
+        <div class="mt-5 grid grid-cols-2 gap-4 p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs page-break-avoid">
+            <!-- Left Column: Commercial Rig Contract -->
+            <div class="space-y-2 border-r border-slate-200 pr-4">
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Operator Client:</span>
+                    <span class="font-bold text-oil-800">{{ ticket.contract.client_name }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Rental Contract #:</span>
+                    <span class="font-mono font-bold text-slate-800">{{ ticket.contract.contract_number }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Assigned Rig:</span>
+                    <span class="font-bold text-oil-800">{{ ticket.contract.rig_name }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Well / Concession:</span>
+                    <span class="font-medium text-slate-700">{{ ticket.contract.well_name|default:"Operational Concession" }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Origin Dispatch:</span>
+                    <span class="font-semibold text-slate-800">{{ ticket.origin }}</span>
+                </div>
+            </div>
+
+            <!-- Right Column: Transport & Rig Recipient -->
+            <div class="space-y-2 pl-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Destination Rig / Field:</span>
+                    <span class="font-bold text-oil-800">{{ ticket.destination }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Dispatch Date & Time:</span>
+                    <span class="font-mono font-semibold text-slate-800">{{ ticket.dispatch_date|date:"Y-m-d H:i" }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Transport Driver:</span>
+                    <span class="font-bold text-slate-800">{{ ticket.driver_name }}{% if ticket.driver_phone %} ({{ ticket.driver_phone }}){% endif %}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Vehicle / Lowboy Plate:</span>
+                    <span class="font-mono font-bold text-oilred-700">{{ ticket.truck_plate }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 text-[11px]">Receiving Rig Superintendent:</span>
+                    <span class="font-bold text-oil-800">{{ ticket.receiving_engineer }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Dispatched Equipment Manifest Table -->
+        <div class="mt-6">
+            <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-black uppercase tracking-wider text-oil-800">
+                    Dispatched Equipment & Tubular Inventory
+                </h4>
+                <span class="text-[11px] font-bold text-slate-500">
+                    Total Dispatched: {{ dispatched_items|length }} Item(s)
+                </span>
+            </div>
+
+            <table class="w-full text-left border-collapse border border-slate-300 text-[11px]">
+                <thead>
+                    <tr class="bg-oil-800 text-white uppercase text-[9px] tracking-wider">
+                        <th class="border border-slate-400 px-2 py-2 text-center w-8">#</th>
+                        <th class="border border-slate-400 px-3 py-2">Serial Number / Tag</th>
+                        <th class="border border-slate-400 px-3 py-2">Tool Classification</th>
+                        <th class="border border-slate-400 px-3 py-2">Description / API Spec</th>
+                        <th class="border border-slate-400 px-2 py-2">Connection</th>
+                        <th class="border border-slate-400 px-2 py-2 text-center">OD x ID x L</th>
+                        <th class="border border-slate-400 px-2 py-2">Inspection Cert</th>
+                        <th class="border border-slate-400 px-2 py-2 text-center">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 text-slate-800">
+                    {% for item in dispatched_items %}
+                    <tr class="{% cycle 'bg-white' 'bg-slate-50/60' %}">
+                        <td class="border border-slate-300 px-2 py-2 text-center font-bold text-slate-500">{{ forloop.counter }}</td>
+                        <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-oil-800">{{ item.tool.serial_number }}</td>
+                        <td class="border border-slate-300 px-3 py-2 font-medium">{{ item.tool.get_tool_type_display }}</td>
+                        <td class="border border-slate-300 px-3 py-2 text-slate-600">{{ item.tool.description|default:item.tool.grade }}</td>
+                        <td class="border border-slate-300 px-2 py-2 font-mono text-[10px]">{{ item.tool.api_connection }}</td>
+                        <td class="border border-slate-300 px-2 py-2 font-mono text-[10px] text-center">
+                            {{ item.tool.outer_diameter }}" x {{ item.tool.inner_diameter|default:"—" }}" x {{ item.tool.length_feet|default:"—" }}'
+                        </td>
+                        <td class="border border-slate-300 px-2 py-2 text-[10px]">
+                            {% if item.latest_cert %}
+                                <span class="font-mono font-bold text-slate-800">{{ item.latest_cert.certificate_number }}</span><br>
+                                <span class="text-slate-500">{{ item.latest_cert.inspection_agency }} (Exp: {{ item.latest_cert.expiry_date|date:"Y-m-d" }})</span>
+                            {% elif item.tool.inspection_expiry_date %}
+                                <span class="text-slate-600">Valid to {{ item.tool.inspection_expiry_date|date:"Y-m-d" }}</span>
+                            {% else %}
+                                <span class="text-amber-600 font-semibold">Visual Inspection OK</span>
+                            {% endif %}
+                        </td>
+                        <td class="border border-slate-300 px-2 py-2 text-center font-bold text-[10px]">
+                            <span class="text-emerald-700">Class I Ready</span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="border border-slate-300 px-4 py-8 text-center text-slate-400">
+                            No individual equipment serials linked to this mobilization manifest.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 4. Operational Notes & Safety Instructions -->
+        <div class="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-lg text-[10px] text-slate-600 leading-normal page-break-avoid">
+            <strong class="text-oil-800 uppercase font-bold">Standard Handling & Rig Site Delivery Terms:</strong>
+            <p class="mt-0.5">
+                1. All pin and box API connections must remain fitted with heavy-duty pressed steel / elastomer thread protectors during transit and rig-floor staging.<br>
+                2. Visual and dimensional acceptance must be confirmed by the Company Man or Rig Site Superintendent immediately upon lowboy arrival.<br>
+                3. Non-Destructive Testing (NDT) third-party certificates attached herewith. In case of thread galling or handling damage, notify Al Nada Operations 24/7 hotline at +20 120 777 6793 within 12 hours of receipt.<br>
+                {% if ticket.notes %}<strong>Special Instructions:</strong> {{ ticket.notes }}{% endif %}
+            </p>
+        </div>
+
+        <!-- 5. Official Triple Sign-off Boxes (Page-break-avoid) -->
+        <div class="mt-6 border-t-2 border-oil-800 pt-4 page-break-avoid">
+            <h5 class="text-[11px] font-black uppercase tracking-wider text-oil-800 mb-3">
+                Official Certification & Acceptance Sign-off
+            </h5>
+
+            <div class="grid grid-cols-3 gap-3">
+
+                <!-- 1. Yard Keeper / Dispatcher -->
+                <div class="border border-slate-300 rounded-lg p-3 bg-white flex flex-col justify-between h-40">
+                    <div>
+                        <div class="text-[10px] font-extrabold uppercase text-oil-800 tracking-wider">
+                            1. Dispatched By
+                        </div>
+                        <div class="text-[9px] text-slate-500">Cairo Free Zone Yard Keeper</div>
+                    </div>
+                    <div class="space-y-1 text-[10px] text-slate-700">
+                        <p><strong>Name:</strong> ________________________</p>
+                        <p><strong>Date:</strong> {{ ticket.dispatch_date|date:"Y-m-d" }}</p>
+                        <p><strong>Signature:</strong> ____________________</p>
+                    </div>
+                    <div class="text-center border-t border-dashed border-slate-200 pt-1 text-[8px] text-slate-400 uppercase tracking-wider">
+                        [ Free Zone Yard Official Stamp ]
+                    </div>
+                </div>
+
+                <!-- 2. Transport Carrier / Driver -->
+                <div class="border border-slate-300 rounded-lg p-3 bg-white flex flex-col justify-between h-40">
+                    <div>
+                        <div class="text-[10px] font-extrabold uppercase text-oil-800 tracking-wider">
+                            2. Transport Carrier
+                        </div>
+                        <div class="text-[9px] text-slate-500">Authorized Overland Hauler</div>
+                    </div>
+                    <div class="space-y-1 text-[10px] text-slate-700">
+                        <p><strong>Driver:</strong> {{ ticket.driver_name }}</p>
+                        <p><strong>Truck Plate:</strong> {{ ticket.truck_plate }}</p>
+                        <p><strong>Signature:</strong> ____________________</p>
+                    </div>
+                    <div class="text-center border-t border-dashed border-slate-200 pt-1 text-[8px] text-slate-400 uppercase tracking-wider">
+                        [ Departure Time Verification ]
+                    </div>
+                </div>
+
+                <!-- 3. Company Man / Receiving Engineer -->
+                <div class="border border-slate-300 rounded-lg p-3 bg-white flex flex-col justify-between h-40">
+                    <div>
+                        <div class="text-[10px] font-extrabold uppercase text-oilred-700 tracking-wider">
+                            3. Received & Accepted By
+                        </div>
+                        <div class="text-[9px] text-slate-500">Rig Site Company Man / Materials</div>
+                    </div>
+                    <div class="space-y-1 text-[10px] text-slate-700">
+                        <p><strong>Engineer:</strong> {{ ticket.receiving_engineer }}</p>
+                        <p><strong>Date & Time:</strong> _________________</p>
+                        <p><strong>Signature:</strong> ____________________</p>
+                    </div>
+                    <div class="text-center border-t border-dashed border-slate-200 pt-1 text-[8px] text-slate-400 uppercase tracking-wider">
+                        [ Rig Superintendent Stamp ]
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 6. Print Footer with Security Notice -->
+        <div class="mt-6 pt-2 border-t border-slate-200 flex items-center justify-between text-[9px] text-slate-400">
+            <span>Al Nada Oil Services Free Zone • Form No. ANO-MOB-01 (Rev 3) • Law No. 72 of 2017</span>
+            <span>Generated on {{ "now"|date:"Y-m-d H:i:s" }} UTC+2 • Cairo Operations System</span>
+        </div>
+
+    </div>
+
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>

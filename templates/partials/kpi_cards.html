@@ -1,0 +1,138 @@
+{% load humanize %}
+
+<!-- Phase 1 Oilfield Operational KPIs -->
+<div class="space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+        <!-- Operational KPI 1: Active Rig Rentals -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs relative overflow-hidden group hover:border-oilred-600 transition-colors">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Rig Rentals</span>
+                <span class="w-9 h-9 rounded-xl bg-oilred-50 border border-oilred-200 text-oilred-600 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                </span>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-2xl font-extrabold tracking-tight text-oil-800">
+                    ${{ total_day_rate_active|floatformat:0|intcomma }} <span class="text-xs font-semibold text-slate-400">/ day</span>
+                </h3>
+                <p class="text-xs text-slate-500 flex items-center gap-1.5 pt-0.5">
+                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {{ active_contracts_count|default:0 }} Active
+                    </span>
+                    <span>Operator contracts on-hire</span>
+                </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                <span>GUPCO, Petrobel, Agiba</span>
+                <a href="{% url 'drilling_rentals:contract_list' %}" class="text-oil-600 hover:text-oilred-600 font-semibold">View Contracts &rarr;</a>
+            </div>
+        </div>
+
+        <!-- Operational KPI 2: Drilling Tools Fleet (Scoped to Active Yard) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs relative overflow-hidden group hover:border-oil-500 transition-colors">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Drilling Tool Fleet</span>
+                <span class="w-9 h-9 rounded-xl bg-oil-50 border border-oil-200 text-oil-600 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="wrench" class="w-4 h-4"></i>
+                </span>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-2xl font-extrabold tracking-tight text-oil-800">
+                    {{ yard_available_tools_count|default:0 }} <span class="text-xs font-semibold text-slate-400">In Yard</span>
+                </h3>
+                <p class="text-xs text-slate-500 flex items-center gap-1.5 pt-0.5">
+                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-oil-50 text-oil-700 border border-oil-200">
+                        {{ tools_on_rent_count|default:0 }} on rig
+                    </span>
+                    <span>{{ total_tools_count|default:0 }} total tubulars</span>
+                </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                <span class="truncate max-w-[140px]">{{ active_branch.name|default:"Cairo Free Zone Hub" }}</span>
+                <a href="{% url 'drilling_rentals:tool_list' %}" class="text-oil-600 hover:text-oilred-600 font-semibold">Registry &rarr;</a>
+            </div>
+        </div>
+
+        <!-- Operational KPI 3: General Store Inventory (Strictly Scoped to Active Yard) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs relative overflow-hidden group hover:border-emerald-600 transition-colors">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Store Stock in Yard</span>
+                <span class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="boxes" class="w-4 h-4 text-emerald-600"></i>
+                </span>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-2xl font-extrabold tracking-tight text-oil-800">
+                    {{ active_branch_stock_units|default:0|floatformat:0|intcomma }} <span class="text-xs font-semibold text-slate-400">Units</span>
+                </h3>
+                <p class="text-xs text-slate-500 flex items-center gap-1.5 pt-0.5">
+                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold {% if active_branch_low_stock_count > 0 %}bg-rose-50 text-oilred-700 border border-rose-200{% else %}bg-emerald-50 text-emerald-700 border border-emerald-200{% endif %}">
+                        {% if active_branch_low_stock_count > 0 %}{{ active_branch_low_stock_count }} Reorders{% else %}Stock Good{% endif %}
+                    </span>
+                    <span>{{ active_branch_stocks_count|default:0 }} SKUs in {{ active_branch.code|default:"Yard" }}</span>
+                </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Multi-Yard Store</span>
+                <a href="{% url 'inventory_supplies:item_list' %}" class="text-emerald-700 hover:text-emerald-800 font-semibold">Catalog &rarr;</a>
+            </div>
+        </div>
+
+        <!-- Operational KPI 4: Field Dispatches & Customs Clearances -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs relative overflow-hidden group hover:border-oilgold-500 transition-colors">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Customs & Convoys</span>
+                <span class="w-9 h-9 rounded-xl bg-oilgold-50 border border-oilgold-300 text-amber-800 flex items-center justify-center shadow-2xs">
+                    <i data-lucide="truck" class="w-4 h-4"></i>
+                </span>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-2xl font-extrabold tracking-tight text-oil-800">
+                    {{ dispatched_manifests_count|default:0 }} <span class="text-xs font-semibold text-slate-400">En Route</span>
+                </h3>
+                <p class="text-xs text-slate-500 flex items-center gap-1.5 pt-0.5">
+                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-oilgold-50 text-amber-800 border border-oilgold-200">
+                        {{ active_shipments_count|default:0 }} Customs
+                    </span>
+                    <span>Law 72 / 2017 Free Zone</span>
+                </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Desert Convoys</span>
+                <a href="{% url 'logistics_freight:manifest_list' %}" class="text-oil-600 hover:text-oilred-600 font-semibold">Manifests &rarr;</a>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Executive System Status & Network Strip (Compact & High-Impact) -->
+    <div class="bg-white rounded-xl border border-slate-200 px-4 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-1.5 font-bold text-oil-800">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>Active Operating Hub:</span>
+                <strong class="text-oilred-600 font-extrabold">{{ active_branch.name|default:"Cairo Free Zone Hub" }}</strong>
+                <span class="text-slate-400 font-mono text-[11px]">({{ active_branch.code|default:"CAI-FZ-01" }})</span>
+            </span>
+            <span class="text-slate-200 hidden sm:inline">|</span>
+            <span class="text-slate-500 hidden sm:inline-flex items-center gap-1.5">
+                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-oil-500"></i>
+                <span>Branch Network:</span>
+                <strong class="text-oil-800">{{ active_branches_count|default:1 }} Active</strong>
+                <span class="text-slate-400">({{ total_branches_count|default:1 }} total)</span>
+            </span>
+        </div>
+        <div class="flex items-center gap-3 text-slate-500 text-[11px]">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                <i data-lucide="check-circle" class="w-3 h-3 text-emerald-600"></i>
+                <span>Base Ready</span>
+            </span>
+            <span class="hidden md:inline text-slate-400">Law 72/2017 Free Zone Certified</span>
+            <a href="{% url 'inventory_supplies:stock_movement_create' %}" class="font-bold text-oil-600 hover:text-oilred-600 flex items-center gap-1">
+                <span>+ Move Stock</span>
+                <i data-lucide="arrow-right" class="w-3 h-3"></i>
+            </a>
+        </div>
+    </div>
+</div>

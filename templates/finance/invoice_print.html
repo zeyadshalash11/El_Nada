@@ -1,0 +1,443 @@
+{% load static humanize %}
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Commercial Invoice #{{ invoice.invoice_number }} | Al Nada Oil Services Free Zone</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        oil: {
+                            50: '#F4F7F9',
+                            100: '#E5EDF2',
+                            200: '#C7D9E5',
+                            500: '#2E88C0',
+                            600: '#236C9A',
+                            800: '#253D4A',
+                            900: '#1B2C36',
+                            950: '#121F26',
+                        },
+                        oilred: {
+                            50: '#FFF1F1',
+                            600: '#CC3333',
+                            700: '#AA0000',
+                        },
+                        oilgold: {
+                            400: '#FDE047',
+                            500: '#FDCE16',
+                            600: '#CA9E05',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+                        mono: ['"Roboto Mono"', 'ui-monospace', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        @media print {
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            body {
+                background: #ffffff !important;
+                color: #0f172a !important;
+                font-size: 10.5pt;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-page {
+                box-shadow: none !important;
+                margin: 0 !important;
+                padding: 12mm 14mm !important;
+                border: none !important;
+                max-width: 100% !important;
+                width: 100% !important;
+            }
+            table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+            }
+            thead {
+                display: table-header-group !important;
+            }
+            tr {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            .page-break-avoid {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            @page {
+                size: A4 portrait;
+                margin: 8mm 6mm;
+            }
+        }
+        @media screen {
+            body {
+                background-color: #ECEFF1;
+            }
+            .print-page {
+                max-width: 210mm;
+                min-height: 297mm;
+                margin: 24px auto;
+                background: white;
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-900 antialiased font-sans">
+
+    <!-- Screen Action Control Toolbar (Hidden during printing) -->
+    <header class="no-print sticky top-0 z-50 bg-oil-900 text-white border-b border-oil-800 px-6 py-3.5 shadow-md">
+        <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <a href="{% url 'finance:client_invoices_list' %}"
+                   class="px-3 py-1.5 text-xs font-semibold bg-oil-800 hover:bg-oil-700 text-slate-200 hover:text-white rounded-lg transition-colors flex items-center gap-1.5 border border-oil-700">
+                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                    <span>Back to Invoices</span>
+                </a>
+                <span class="text-slate-500">•</span>
+                <div class="flex items-center gap-2">
+                    <span class="font-mono font-bold text-sm text-oilgold-400">#{{ invoice.invoice_number }}</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider
+                        {% if invoice.status == 'PAID' %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/40
+                        {% elif invoice.status == 'APPROVED' %}bg-blue-500/20 text-blue-300 border border-blue-500/40
+                        {% elif invoice.status == 'SUBMITTED' %}bg-amber-500/20 text-amber-300 border border-amber-500/40
+                        {% else %}bg-slate-700 text-slate-300 border border-slate-600{% endif %}">
+                        {{ invoice.get_status_display }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <span class="text-xs text-slate-400 hidden sm:inline">Use standard browser print (Ctrl+P / ⌘P)</span>
+                <button onclick="window.print()"
+                        class="px-4 py-2 text-xs font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl transition-all shadow-sm flex items-center gap-2 cursor-pointer">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>Print Invoice / Save PDF</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Printable Official Invoice Document Container -->
+    <main class="print-page p-8 sm:p-12 border border-slate-200 rounded-sm">
+
+        <!-- 1. Bilingual Corporate Letterhead Header -->
+        <header class="border-b-2 border-oil-800 pb-5 mb-6">
+            <div class="flex justify-between items-start gap-4">
+                <!-- Left: Corporate Brand & English Identifiers -->
+                <div class="min-w-0">
+                    <div class="flex items-center gap-3 mb-1.5">
+                        <div class="w-10 h-10 rounded-lg bg-oil-800 text-oilgold-500 flex items-center justify-center font-black text-lg border border-oil-900 shadow-2xs">
+                            <i data-lucide="flame" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg sm:text-xl font-black tracking-tight text-oil-900 uppercase">
+                                Al Nada Oil Services Free Zone
+                            </h1>
+                            <p class="text-[11px] font-semibold text-oil-600 uppercase tracking-wider">
+                                Petroleum Services &amp; Oilfield Logistics Contractor
+                            </p>
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-slate-500 leading-tight space-y-0.5 mt-2">
+                        <p>Cairo Public Free Zone • Nasr City, Cairo, Arab Republic of Egypt</p>
+                        <p>Tel: +20 2 2274 8890 / +20 2 2274 8891 • Email: billing@alnada-oil.com</p>
+                        <p class="font-medium text-slate-600">Tax Status: <strong class="text-oil-800">Free Zone Exemption</strong> (Law No. 72 of 2017) • Reg: 84920 Cairo</p>
+                    </div>
+                </div>
+
+                <!-- Right: Arabic Corporate Identity & Badge -->
+                <div class="text-right shrink-0">
+                    <h2 class="text-base sm:text-lg font-black text-oil-900" dir="rtl">
+                        شركة الندا لخدمات البترول
+                    </h2>
+                    <p class="text-xs font-bold text-oilred-600 mt-0.5" dir="rtl">
+                        منطقة حرة عامة - ش.م.م
+                    </p>
+                    <div class="mt-2 text-[10px] text-slate-500 leading-tight" dir="rtl">
+                        <p>سجل تجاري: 84920 القاهرة • رخصة استثمار حرة</p>
+                        <p>مجمع الخدمات البترولية واللوجستية</p>
+                    </div>
+                    <div class="mt-2.5 inline-block px-3 py-1 bg-oil-50 border border-oil-200 rounded-lg text-right">
+                        <span class="block text-[9px] uppercase font-bold text-slate-400">Document Type</span>
+                        <span class="block text-xs font-black text-oil-800 tracking-wider">TAX INVOICE / فاتورة ضريبية</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 2. Invoice Meta & Two-Column Parties -->
+        <section class="grid grid-cols-2 gap-6 mb-6">
+            <!-- Left: Client & Project Info (Bill To) -->
+            <div class="bg-slate-50/80 rounded-xl border border-slate-200 p-4">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-2">
+                    BILLED TO (CLIENT OPERATOR) / السادة شركة:
+                </span>
+                <div class="text-sm font-black text-oil-900 mb-1">
+                    {{ invoice.client.name }}
+                </div>
+                <div class="text-xs text-slate-600 space-y-1">
+                    {% if invoice.client.contact_person %}
+                    <p><span class="text-slate-400 font-medium">Attn:</span> <strong class="text-slate-800">{{ invoice.client.contact_person }}</strong></p>
+                    {% endif %}
+                    {% if invoice.client.email %}
+                    <p><span class="text-slate-400 font-medium">Email:</span> {{ invoice.client.email }}</p>
+                    {% endif %}
+                    {% if invoice.client.phone %}
+                    <p><span class="text-slate-400 font-medium">Phone:</span> {{ invoice.client.phone }}</p>
+                    {% endif %}
+                    <div class="pt-2 mt-2 border-t border-slate-200 text-[11px] space-y-0.5">
+                        <p><span class="text-slate-400 font-medium">Project:</span> <strong class="text-oil-800">{{ invoice.project.name|default:"Operating Rig Concession Account" }}</strong></p>
+                        <p><span class="text-slate-400 font-medium">Concession Site / Rig:</span>
+                            {% if invoice.site %}
+                            <strong class="text-slate-800">{{ invoice.site.name }} ({{ invoice.site.get_region_display }})</strong>
+                            {% else %}
+                            <span class="text-slate-500 italic">Central Operations / Multiple Rigs</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Invoice Metadata & Billing Terms -->
+            <div class="bg-slate-50/80 rounded-xl border border-slate-200 p-4">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-2">
+                    INVOICE SPECIFICATIONS / بيانات الفاتورة:
+                </span>
+                <div class="space-y-2 text-xs">
+                    <div class="flex justify-between items-center pb-1.5 border-b border-slate-200">
+                        <span class="text-slate-500">Invoice Number / رقم الفاتورة:</span>
+                        <span class="font-mono font-black text-sm text-oil-900">{{ invoice.invoice_number }}</span>
+                    </div>
+                    <div class="flex justify-between items-center pb-1.5 border-b border-slate-200">
+                        <span class="text-slate-500">Issue Date / تاريخ الإصدار:</span>
+                        <span class="font-mono font-bold text-slate-800">{{ invoice.issue_date|date:"d M Y" }}</span>
+                    </div>
+                    <div class="flex justify-between items-center pb-1.5 border-b border-slate-200">
+                        <span class="text-slate-500">Payment Due / تاريخ الاستحقاق:</span>
+                        <span class="font-mono font-bold text-oilred-700">{{ invoice.due_date|date:"d M Y" }}</span>
+                    </div>
+                    <div class="flex justify-between items-center pb-1.5 border-b border-slate-200">
+                        <span class="text-slate-500">Contract Terms / شروط الدفع:</span>
+                        <span class="font-semibold text-slate-800">{{ invoice.client.payment_terms_days|default:30 }} Days Net</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-500">Billing Currency / العملة:</span>
+                        <span class="font-bold text-oil-800 font-mono">{{ invoice.currency }}</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. Itemized Commercial Services Table -->
+        <section class="mb-6">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-oil-800">
+                    Schedule of Commercial Services &amp; Supplies / تفاصيل الخدمات والتوريدات
+                </h3>
+                <span class="text-[11px] text-slate-400 font-medium">
+                    Total Line Items: <strong class="text-slate-700">{{ total_items_count }}</strong>
+                </span>
+            </div>
+
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-oil-800 text-white uppercase text-[10px] font-bold tracking-wider">
+                        <tr>
+                            <th class="py-2.5 px-3 w-8 text-center">#</th>
+                            <th class="py-2.5 px-3 w-36">Service Stream</th>
+                            <th class="py-2.5 px-3">Description / Scope of Work</th>
+                            <th class="py-2.5 px-3 w-28 text-center">Reference #</th>
+                            <th class="py-2.5 px-3 w-20 text-right">Qty</th>
+                            <th class="py-2.5 px-3 w-16 text-center">Unit</th>
+                            <th class="py-2.5 px-3 w-28 text-right">Rate ({{ invoice.currency }})</th>
+                            <th class="py-2.5 px-3 w-32 text-right">Total ({{ invoice.currency }})</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 text-slate-800">
+                        {% for item in line_items %}
+                        <tr class="{% cycle 'bg-white' 'bg-slate-50/50' %}">
+                            <td class="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px]">
+                                {{ forloop.counter }}
+                            </td>
+                            <td class="py-2.5 px-3">
+                                <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase
+                                    {% if item.line_type == 'EQUIPMENT_RENTAL' %}bg-amber-50 text-amber-800 border border-amber-200
+                                    {% elif item.line_type == 'TIMESHEET' %}bg-blue-50 text-blue-800 border border-blue-200
+                                    {% elif item.line_type == 'TRIP_TICKET' %}bg-teal-50 text-teal-800 border border-teal-200
+                                    {% elif item.line_type == 'LIQUID_HAULING' %}bg-cyan-50 text-cyan-800 border border-cyan-200
+                                    {% elif item.line_type == 'SITE_MAINTENANCE' %}bg-purple-50 text-purple-800 border border-purple-200
+                                    {% elif item.line_type == 'PASS_THROUGH_SUPPLY' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+                                    {% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">
+                                    {{ item.get_line_type_display }}
+                                </span>
+                            </td>
+                            <td class="py-2.5 px-3">
+                                <div class="font-bold text-oil-900 leading-snug">{{ item.description }}</div>
+                                {% if item.notes %}
+                                <div class="text-[10px] text-slate-400 mt-0.5">{{ item.notes }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="py-2.5 px-3 text-center font-mono text-[11px] text-slate-600">
+                                {{ item.operational_reference|default:"—" }}
+                            </td>
+                            <td class="py-2.5 px-3 text-right font-mono font-medium">
+                                {{ item.quantity|floatformat:2|intcomma }}
+                            </td>
+                            <td class="py-2.5 px-3 text-center text-[11px] text-slate-500 uppercase font-semibold">
+                                {{ item.unit_of_measure }}
+                            </td>
+                            <td class="py-2.5 px-3 text-right font-mono text-slate-700">
+                                {{ item.unit_price|floatformat:2|intcomma }}
+                            </td>
+                            <td class="py-2.5 px-3 text-right font-mono font-extrabold text-oil-900">
+                                {{ item.total_price|floatformat:2|intcomma }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="py-8 text-center text-slate-400 italic">
+                                No itemized lines attached to this invoice.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 4. Financial Reconciliation & Remittance Section -->
+        <section class="grid grid-cols-12 gap-6 mb-8 page-break-avoid">
+            <!-- Left: Banking Remittance Details & Free Zone Notes -->
+            <div class="col-span-7 bg-slate-50/80 rounded-xl border border-slate-200 p-4 text-xs">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-2">
+                    WIRE REMITTANCE INSTRUCTIONS / بيانات التحويل البنكي:
+                </span>
+                <div class="space-y-1.5 text-slate-700 leading-relaxed">
+                    <p><span class="text-slate-400">Beneficiary:</span> <strong class="text-oil-900">Al Nada Oil Services Free Zone</strong></p>
+                    <p><span class="text-slate-400">Bank:</span> <strong>Commercial International Bank (CIB Egypt)</strong> - Cairo Free Zone Branch</p>
+                    <p class="font-mono text-[11px]"><span class="text-slate-400">USD Account (IBAN):</span> <strong class="text-oil-800">EG45001000230000019482710001</strong></p>
+                    <p class="font-mono text-[11px]"><span class="text-slate-400">EGP Account (IBAN):</span> <strong class="text-oil-800">EG45001000230000019482710002</strong></p>
+                    <p class="font-mono text-[11px]"><span class="text-slate-400">SWIFT / BIC Code:</span> <strong class="text-oil-800">CIBEEGCX</strong></p>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-slate-200 text-[10px] text-slate-500">
+                    <p class="font-semibold text-slate-700">Commercial Notes / ملاحظات:</p>
+                    <p>{{ invoice.notes|default:"Payment is due per agreed credit period. Please quote invoice number with remittance advice." }}</p>
+                </div>
+            </div>
+
+            <!-- Right: Subtotal, Tax Breakdown, and Net Total -->
+            <div class="col-span-5 bg-oil-50/60 rounded-xl border border-oil-200 p-4 space-y-2 text-xs">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-oil-800 block mb-1">
+                    SETTLEMENT SUMMARY / إجمالي الحساب:
+                </span>
+                <div class="flex justify-between items-center py-1 border-b border-slate-200 text-slate-600">
+                    <span>Subtotal / الإجمالي الفرعي:</span>
+                    <span class="font-mono font-bold text-slate-900 text-sm">${{ invoice.subtotal|floatformat:2|intcomma }}</span>
+                </div>
+                <div class="flex justify-between items-center py-1 border-b border-slate-200 text-slate-600">
+                    <span>Free Zone Tax / ضريبة ({{ invoice.tax_rate_percent }}%):</span>
+                    <span class="font-mono font-bold text-slate-900">+${{ invoice.tax_amount|floatformat:2|intcomma }}</span>
+                </div>
+                {% if invoice.discount_amount > 0 %}
+                <div class="flex justify-between items-center py-1 border-b border-slate-200 text-oilred-600 font-semibold">
+                    <span>Commercial Discount / خصم تجاري:</span>
+                    <span class="font-mono font-bold">-${{ invoice.discount_amount|floatformat:2|intcomma }}</span>
+                </div>
+                {% endif %}
+                <div class="flex justify-between items-center pt-2 text-oil-900 font-black">
+                    <span class="text-sm">TOTAL DUE / الإجمالي المستحق:</span>
+                    <div class="text-right">
+                        <span class="text-lg font-mono text-oil-900 block leading-tight">
+                            ${{ invoice.total_amount|floatformat:2|intcomma }}
+                        </span>
+                        <span class="text-[10px] font-bold text-oil-600 uppercase tracking-widest font-mono">
+                            {{ invoice.currency }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. Commercial Signatures & Official Stamp Block -->
+        <footer class="pt-6 border-t border-slate-200 page-break-avoid">
+            <div class="grid grid-cols-3 gap-6 text-center text-xs">
+                <!-- Prepared By -->
+                <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/40">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                        Prepared By (Finance Billing)
+                    </span>
+                    <p class="font-bold text-oil-900">{{ invoice.created_by.get_full_name|default:invoice.created_by.username }}</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Commercial Accounts Officer</p>
+                    <div class="mt-8 border-b border-dashed border-slate-300 w-3/4 mx-auto"></div>
+                    <span class="text-[9px] text-slate-400 mt-1 block">Signature / Date</span>
+                </div>
+
+                <!-- FinOps Approval & Official Stamp Box -->
+                <div class="border border-oil-200 rounded-xl p-4 bg-oil-50/30 relative">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-oil-800 block mb-1">
+                        Financial Controller &amp; CFO
+                    </span>
+                    <p class="font-bold text-oil-900">FinOps Authorization Desk</p>
+                    <p class="text-[10px] text-oil-600 mt-0.5">Cairo Free Zone Directorate</p>
+                    <div class="mt-8 border-b border-dashed border-slate-300 w-3/4 mx-auto"></div>
+                    <span class="text-[9px] text-slate-400 mt-1 block">Commercial Seal &amp; Signature</span>
+
+                    <!-- Decorative Corporate Stamp Watermark -->
+                    <div class="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none">
+                        <div class="w-24 h-24 rounded-full border-4 border-oil-800 flex items-center justify-center font-bold text-oil-800 uppercase text-[9px] tracking-widest text-center rotate-12">
+                            Al Nada<br>Free Zone<br>Audited
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Client Operator Acceptance -->
+                <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/40">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                        Client Acceptance &amp; Stamp
+                    </span>
+                    <p class="font-bold text-slate-800">{{ invoice.client.name }}</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Rig Representative / Finance</p>
+                    <div class="mt-8 border-b border-dashed border-slate-300 w-3/4 mx-auto"></div>
+                    <span class="text-[9px] text-slate-400 mt-1 block">Received By / Date</span>
+                </div>
+            </div>
+
+            <div class="mt-6 text-center text-[10px] text-slate-400 border-t border-slate-100 pt-3 flex items-center justify-between">
+                <span>Al Nada Oil Services Free Zone • Nada ERP System Document • Generated on {% now "Y-m-d H:i" %}</span>
+                <span>Page 1 of 1</span>
+            </div>
+        </footer>
+
+    </main>
+
+    <script>
+        // Initialize Lucide Icons
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Manifest {{ manifest.manifest_number }} | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<!-- Manifest Header Card -->
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-2 mb-1.5">
+                <a href="{% url 'logistics_freight:manifest_list' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1">
+                    &larr; Back to Manifests
+                </a>
+                <span class="text-slate-300">•</span>
+                <span class="font-mono text-xs text-slate-500">{{ manifest.manifest_number }}</span>
+            </div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                Dispatch to {{ manifest.destination_field }}
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                Region: {{ manifest.get_destination_region_display }} • Carrier: {{ manifest.carrier_name }}
+            </p>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+            {% if manifest.status == 'DISPATCHED' %}
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-oilred-700 bg-rose-50 border border-rose-200">
+                <span class="w-2 h-2 rounded-full bg-oilred-600 mr-1.5 animate-pulse"></span> Dispatched / In Route
+            </span>
+            {% elif manifest.status == 'ARRIVED' %}
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span> Arrived & Accepted
+            </span>
+            {% else %}
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200">
+                {{ manifest.get_status_display }}
+            </span>
+            {% endif %}
+            <a href="/admin/logistics_freight/dispatchmanifest/{{ manifest.pk }}/change/"
+               class="px-4 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-xs flex items-center gap-1.5">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                <span>Edit Manifest</span>
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Details Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <!-- Vehicle & Security Details -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
+        <h2 class="text-sm font-bold text-oil-800 border-b border-slate-100 pb-3 flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i> Transport & Security Clearance
+        </h2>
+        <div class="grid grid-cols-2 gap-4 text-xs">
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Transit Permit Clearance #</span>
+                <span class="font-mono font-bold text-oil-800 text-sm">{{ manifest.transit_permit_number }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Vehicle Plate</span>
+                <span class="font-mono font-semibold text-slate-800">{{ manifest.vehicle_plate }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Driver Name</span>
+                <span class="font-semibold text-slate-800">{{ manifest.driver_name }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Driver Contact</span>
+                <span class="text-slate-600">{{ manifest.driver_phone|default:"—" }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Carrier / Fleet</span>
+                <span class="font-semibold text-slate-800">{{ manifest.carrier_name }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Driver License / ID</span>
+                <span class="font-mono text-slate-600">{{ manifest.driver_license|default:"Verified" }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Timeline & Associated Free Zone Cargo -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
+        <h2 class="text-sm font-bold text-oil-800 border-b border-slate-100 pb-3 flex items-center gap-2">
+            <i data-lucide="clock" class="w-4 h-4 text-oil-600"></i> Overland Route Timeline & Cargo
+        </h2>
+        <div class="grid grid-cols-2 gap-4 text-xs">
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Departure Time</span>
+                <span class="font-semibold text-slate-800">{{ manifest.departure_time|date:"M d, Y H:i"|default:"Not departed" }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Estimated Arrival</span>
+                <span class="font-semibold text-slate-800">{{ manifest.estimated_arrival_time|date:"M d, Y H:i"|default:"TBD" }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Actual Arrival</span>
+                <span class="font-semibold text-emerald-700">{{ manifest.actual_arrival_time|date:"M d, Y H:i"|default:"Pending arrival" }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Linked Free Zone Shipment</span>
+                {% if manifest.shipment %}
+                <span class="font-mono font-semibold text-oil-800">B/L {{ manifest.shipment.bill_of_lading }}</span>
+                {% else %}
+                <span class="text-slate-400">Direct yard stock dispatch</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100">
+            <span class="text-slate-400 block text-[10px] uppercase font-semibold mb-1">Cargo Summary</span>
+            <p class="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed">
+                {{ manifest.cargo_summary|default:"Standard oilfield tubular and handling tools cargo." }}
+            </p>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

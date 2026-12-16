@@ -1,0 +1,3 @@
+"""
+Nada ERP Configuration Package
+"""

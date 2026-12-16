@@ -1,0 +1,983 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Liquid Hauling by KM | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModalOpen: false,
+    editModalOpen: false,
+    deleteModalOpen: false,
+    editLoading: false,
+
+    addForm: {
+        start_odometer_km: '',
+        end_odometer_km: '',
+        rate_per_km: '2.50',
+        base_trip_charge: '0.00',
+        get distance_km() {
+            const start = parseFloat(this.start_odometer_km) || 0;
+            const end = parseFloat(this.end_odometer_km) || 0;
+            if (end > start && start >= 0) {
+                return (end - start).toFixed(1);
+            }
+            return '0.0';
+        },
+        get hauling_charge() {
+            const dist = parseFloat(this.distance_km) || 0;
+            const rate = parseFloat(this.rate_per_km) || 0;
+            return (dist * rate).toFixed(2);
+        },
+        get total_charge() {
+            const haul = parseFloat(this.hauling_charge) || 0;
+            const base = parseFloat(this.base_trip_charge) || 0;
+            return (haul + base).toFixed(2);
+        },
+        get isOdometerInvalid() {
+            if (!this.start_odometer_km || !this.end_odometer_km) return false;
+            return parseFloat(this.end_odometer_km) < parseFloat(this.start_odometer_km);
+        }
+    },
+
+    editHaul: {
+        id: '',
+        ticket_number: '',
+        client: '',
+        project: '',
+        site: '',
+        origin: '',
+        destination: '',
+        departure_date: '',
+        arrival_date: '',
+        cargo_type: 'CRUDE_OIL',
+        truck_plate: '',
+        driver_name: '',
+        start_odometer_km: '',
+        end_odometer_km: '',
+        rate_per_km: '',
+        base_trip_charge: '0.00',
+        is_billed: false,
+        get distance_km() {
+            const start = parseFloat(this.start_odometer_km) || 0;
+            const end = parseFloat(this.end_odometer_km) || 0;
+            if (end > start && start >= 0) {
+                return (end - start).toFixed(1);
+            }
+            return '0.0';
+        },
+        get hauling_charge() {
+            const dist = parseFloat(this.distance_km) || 0;
+            const rate = parseFloat(this.rate_per_km) || 0;
+            return (dist * rate).toFixed(2);
+        },
+        get total_charge() {
+            const haul = parseFloat(this.hauling_charge) || 0;
+            const base = parseFloat(this.base_trip_charge) || 0;
+            return (haul + base).toFixed(2);
+        },
+        get isOdometerInvalid() {
+            if (!this.start_odometer_km || !this.end_odometer_km) return false;
+            return parseFloat(this.end_odometer_km) < parseFloat(this.start_odometer_km);
+        }
+    },
+
+    deleteHaul: {
+        id: '',
+        ticket_number: '',
+        cargo: '',
+        distance: '',
+        is_billed: false
+    },
+
+    async openEdit(id, fallback) {
+        this.editHaul.id = id;
+        if (fallback) {
+            this.editHaul.ticket_number = fallback.ticket_number || '';
+            this.editHaul.client = fallback.client || '';
+            this.editHaul.project = fallback.project || '';
+            this.editHaul.site = fallback.site || '';
+            this.editHaul.origin = fallback.origin || '';
+            this.editHaul.destination = fallback.destination || '';
+            this.editHaul.departure_date = fallback.departure_date || '';
+            this.editHaul.arrival_date = fallback.arrival_date || '';
+            this.editHaul.cargo_type = fallback.cargo_type || 'CRUDE_OIL';
+            this.editHaul.truck_plate = fallback.truck_plate || '';
+            this.editHaul.driver_name = fallback.driver_name || '';
+            this.editHaul.start_odometer_km = fallback.start_odometer_km || '';
+            this.editHaul.end_odometer_km = fallback.end_odometer_km || '';
+            this.editHaul.rate_per_km = fallback.rate_per_km || '';
+            this.editHaul.base_trip_charge = fallback.base_trip_charge || '0.00';
+            this.editHaul.is_billed = Boolean(fallback.is_billed);
+        }
+
+        this.editModalOpen = true;
+        this.editLoading = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+
+        try {
+            const resp = await fetch(`/finance/liquid-hauling/${id}/edit/?format=json`);
+            if (resp.ok) {
+                const data = await resp.json();
+                this.editHaul.id = data.id;
+                this.editHaul.ticket_number = data.ticket_number;
+                this.editHaul.client = data.client;
+                this.editHaul.project = data.project || '';
+                this.editHaul.site = data.site;
+                this.editHaul.origin = data.origin;
+                this.editHaul.destination = data.destination;
+                this.editHaul.departure_date = data.departure_date;
+                this.editHaul.arrival_date = data.arrival_date || '';
+                this.editHaul.cargo_type = data.cargo_type;
+                this.editHaul.truck_plate = data.truck_plate;
+                this.editHaul.driver_name = data.driver_name;
+                this.editHaul.start_odometer_km = data.start_odometer_km;
+                this.editHaul.end_odometer_km = data.end_odometer_km;
+                this.editHaul.rate_per_km = data.rate_per_km;
+                this.editHaul.base_trip_charge = data.base_trip_charge;
+                this.editHaul.is_billed = data.is_billed;
+            }
+        } catch (e) {
+            console.error('Failed to hydrate liquid haul ticket:', e);
+        } finally {
+            this.editLoading = false;
+            this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+        }
+    },
+
+    openDelete(id, ticketNumber, cargo, distance, isBilled) {
+        this.deleteHaul = {
+            id: id,
+            ticket_number: ticketNumber,
+            cargo: cargo,
+            distance: distance,
+            is_billed: Boolean(isBilled)
+        };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Executive Operations Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'finance:dashboard' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Finance Command
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                        <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                        Stream 4: Liquid Hauling by KM
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Liquid Hauling by KM
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Heavy crude oil transport, drilling fluid haulage, and camp potable water supply with odometer delta tracking and per-KM billing tariffs.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="addModalOpen = true; $nextTick(() => { if (window.lucide) lucide.createIcons(); });"
+                        class="px-4 py-2.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-xs hover:shadow-sm flex items-center gap-2">
+                    <i data-lucide="fuel" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ Log Tanker Trip</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <!-- Card 1: Total Tanker Trips -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="truck" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Tanker Trips</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">{{ total_count|default:liquid_tickets.count }}</p>
+            </div>
+        </div>
+
+        <!-- Card 2: Total KM Hauled -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <i data-lucide="gauge" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Distance Hauled</p>
+                <p class="text-lg font-extrabold text-blue-700 font-mono">{{ total_distance_km|floatformat:1|intcomma|default:"0.0" }} <span class="text-xs font-sans">KM</span></p>
+            </div>
+        </div>
+
+        <!-- Card 3: Billed Tanker Trips -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Billed on Invoice</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">{{ billed_count|default:0 }}</p>
+            </div>
+        </div>
+
+        <!-- Card 4: Unbilled Pending -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="clock" class="w-5 h-5 text-amber-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Unbilled Pending</p>
+                <p class="text-lg font-extrabold text-amber-800 font-mono">{{ unbilled_count|default:0 }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <!-- Search & Filters Form -->
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-4xl">
+                <!-- Text Search -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}"
+                           placeholder="Search ticket #, tanker driver, truck plate, route..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium text-slate-700">
+                </div>
+
+                <!-- Cargo Filter -->
+                <select name="cargo" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Liquid Cargoes</option>
+                    <option value="CRUDE_OIL" {% if selected_cargo == 'CRUDE_OIL' %}selected{% endif %}>Crude Oil</option>
+                    <option value="DRILLING_WATER" {% if selected_cargo == 'DRILLING_WATER' %}selected{% endif %}>Drilling Water</option>
+                    <option value="POTABLE_WATER" {% if selected_cargo == 'POTABLE_WATER' %}selected{% endif %}>Potable Camp Water</option>
+                </select>
+
+                <!-- Client Filter -->
+                <select name="client" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Clients</option>
+                    {% for c in clients %}
+                    <option value="{{ c.id }}" {% if selected_client == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <!-- Status Filter -->
+                <select name="status" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Billing Statuses</option>
+                    <option value="billed" {% if status_filter == 'billed' %}selected{% endif %}>Billed Only</option>
+                    <option value="unbilled" {% if status_filter == 'unbilled' %}selected{% endif %}>Unbilled Only</option>
+                </select>
+
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">
+                    Filter
+                </button>
+                {% if search_query or selected_cargo or status_filter or selected_client %}
+                <a href="{% url 'finance:liquid_hauling_list' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium whitespace-nowrap">
+                Showing <span class="font-bold text-oil-800">{{ liquid_tickets.count }}</span> haul{{ liquid_tickets.count|pluralize }}
+            </div>
+        </div>
+
+        <!-- Interactive Data Table -->
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3.5">Ticket #</th>
+                        <th class="px-3 py-3.5">Departure Date</th>
+                        <th class="px-3 py-3.5">Driver &amp; Truck Plate</th>
+                        <th class="px-3 py-3.5">Cargo</th>
+                        <th class="px-3 py-3.5">Route (Loading &rarr; Rig)</th>
+                        <th class="px-3 py-3.5 text-center">Odometer (KM)</th>
+                        <th class="px-3 py-3.5 text-center">Billed Distance</th>
+                        <th class="px-3 py-3.5 text-right">Rate / KM</th>
+                        <th class="px-3 py-3.5 text-right">Total Hauling Charge</th>
+                        <th class="px-3 py-3.5 text-center">Status</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for haul in liquid_tickets %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <!-- Ticket # -->
+                        <td class="px-5 py-3 font-semibold text-oil-800 font-mono whitespace-nowrap">
+                            <div class="flex items-center gap-2">
+                                <div class="w-7 h-7 rounded-lg bg-oil-50 border border-oil-200 flex items-center justify-center shrink-0">
+                                    <i data-lucide="fuel" class="w-3.5 h-3.5 text-oil-700"></i>
+                                </div>
+                                <div>
+                                    <span class="block text-xs font-bold text-oil-900">{{ haul.ticket_number }}</span>
+                                    <span class="block text-[10px] font-sans text-slate-400">Liquid Haul Ticket</span>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Departure Date -->
+                        <td class="px-3 py-3 whitespace-nowrap">
+                            <div class="font-semibold text-slate-900">{{ haul.departure_date|date:"d M Y" }}</div>
+                            {% if haul.arrival_date %}
+                            <div class="text-[10px] text-slate-400">Arr: {{ haul.arrival_date|date:"d M Y" }}</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Driver & Plate -->
+                        <td class="px-3 py-3 whitespace-nowrap">
+                            <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                                <i data-lucide="user" class="w-3 h-3 text-slate-400"></i>
+                                <span>{{ haul.driver_name }}</span>
+                            </div>
+                            <div class="text-[10px] font-mono font-medium text-slate-500 mt-0.5 inline-block px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200">
+                                {{ haul.truck_plate }}
+                            </div>
+                        </td>
+
+                        <!-- Cargo Badge -->
+                        <td class="px-3 py-3 whitespace-nowrap">
+                            {% if haul.cargo_type == 'CRUDE_OIL' %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-100 border border-slate-700">
+                                <i data-lucide="droplet" class="w-2.5 h-2.5 text-amber-400"></i>
+                                Crude Oil
+                            </span>
+                            {% elif haul.cargo_type == 'DRILLING_WATER' %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                                <i data-lucide="waves" class="w-2.5 h-2.5 text-blue-600"></i>
+                                Drilling Water
+                            </span>
+                            {% elif haul.cargo_type == 'POTABLE_WATER' %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                <i data-lucide="sparkles" class="w-2.5 h-2.5 text-emerald-600"></i>
+                                Potable Water
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-700">
+                                {{ haul.get_cargo_type_display }}
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Route (Origin -> Destination) -->
+                        <td class="px-3 py-3">
+                            <div class="font-bold text-oil-800">{{ haul.client.name }}</div>
+                            <div class="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                                <span class="truncate max-w-[120px]" title="{{ haul.origin }}">{{ haul.origin }}</span>
+                                <span class="text-slate-300">&rarr;</span>
+                                <span class="font-semibold text-slate-700 truncate max-w-[120px]" title="{{ haul.destination }}">{{ haul.destination }}</span>
+                            </div>
+                        </td>
+
+                        <!-- Odometer (KM) -->
+                        <td class="px-3 py-3 text-center font-mono text-[11px] whitespace-nowrap">
+                            <span class="text-slate-500">{{ haul.start_odometer_km|floatformat:1 }}</span>
+                            <span class="text-slate-300 mx-1">&rarr;</span>
+                            <span class="font-semibold text-slate-900">{{ haul.end_odometer_km|floatformat:1 }}</span>
+                        </td>
+
+                        <!-- Billed Distance (KM Badge) -->
+                        <td class="px-3 py-3 text-center whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-800 border border-blue-200 font-mono">
+                                <i data-lucide="gauge" class="w-2.5 h-2.5"></i>
+                                {{ haul.distance_km|floatformat:1 }} KM
+                            </span>
+                        </td>
+
+                        <!-- Rate / KM -->
+                        <td class="px-3 py-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
+                            ${{ haul.rate_per_km|floatformat:2 }}
+                        </td>
+
+                        <!-- Total Hauling Charge -->
+                        <td class="px-3 py-3 text-right font-mono font-black text-emerald-700 whitespace-nowrap">
+                            ${{ haul.calculate_trip_cost|floatformat:2|intcomma }}
+                        </td>
+
+                        <!-- Billing Status -->
+                        <td class="px-3 py-3 text-center">
+                            {% if haul.is_billed %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Billed
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                Unbilled
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Actions -->
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button"
+                                        @click="openEdit('{{ haul.pk }}', {
+                                            id: '{{ haul.pk }}',
+                                            ticket_number: '{{ haul.ticket_number|escapejs }}',
+                                            client: '{{ haul.client_id }}',
+                                            project: '{{ haul.project_id|default:'' }}',
+                                            site: '{{ haul.site_id }}',
+                                            origin: '{{ haul.origin|escapejs }}',
+                                            destination: '{{ haul.destination|escapejs }}',
+                                            departure_date: '{{ haul.departure_date|date:'Y-m-d' }}',
+                                            arrival_date: '{{ haul.arrival_date|date:'Y-m-d'|default:'' }}',
+                                            cargo_type: '{{ haul.cargo_type }}',
+                                            truck_plate: '{{ haul.truck_plate|escapejs }}',
+                                            driver_name: '{{ haul.driver_name|escapejs }}',
+                                            start_odometer_km: '{{ haul.start_odometer_km }}',
+                                            end_odometer_km: '{{ haul.end_odometer_km }}',
+                                            rate_per_km: '{{ haul.rate_per_km }}',
+                                            base_trip_charge: '{{ haul.base_trip_charge }}',
+                                            is_billed: {% if haul.is_billed %}true{% else %}false{% endif %}
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button"
+                                        @click="openDelete('{{ haul.pk }}', '{{ haul.ticket_number|escapejs }}', '{{ haul.get_cargo_type_display|escapejs }}', '{{ haul.distance_km }}', {% if haul.is_billed %}true{% else %}false{% endif %})"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="11" class="px-6 py-12 text-center text-slate-400">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                                <i data-lucide="fuel" class="w-6 h-6"></i>
+                            </div>
+                            <p class="font-bold text-slate-600 text-sm">No liquid hauling tanker trips found</p>
+                            <p class="text-xs text-slate-400 mt-1">Log a new crude or water tanker haul or clear search filters.</p>
+                            <button type="button" @click="addModalOpen = true"
+                                    class="mt-4 px-4 py-2 text-xs font-bold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors inline-flex items-center gap-1.5">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                <span>+ Log First Tanker Trip</span>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 4. Pagination Controls -->
+        {% if is_paginated %}
+        <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+            <div class="text-slate-500">
+                Page <span class="font-bold text-oil-800">{{ page_obj.number }}</span> of <span class="font-bold text-oil-800">{{ paginator.num_pages }}</span>
+                <span class="text-slate-400 ml-1">({{ paginator.count }} total)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_cargo %}&cargo={{ selected_cargo }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    &larr; Previous
+                </a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_cargo %}&cargo={{ selected_cargo }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    Next &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 5. Alpine.js Add Tanker Trip Modal with Reactive Distance & Cost Calculation -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="fuel" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Log Liquid Hauling Tanker Trip</h3>
+                        <p class="text-[11px] text-slate-400">Record crude oil or drilling water run with odometer readings.</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" action="{% url 'finance:liquid_hauling_create' %}" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Tanker Ticket # <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="ticket_number" required placeholder="e.g. LIQ-2026-089"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Liquid Cargo Classification <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="cargo_type" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="CRUDE_OIL">Crude Oil Hauling</option>
+                            <option value="DRILLING_WATER">Drilling Water Hauling</option>
+                            <option value="POTABLE_WATER">Potable Camp Water</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Client Operator <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="client" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Operator...</option>
+                            {% for cli in clients %}
+                            <option value="{{ cli.id }}">{{ cli.code }} - {{ cli.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Oilfield Project
+                        </label>
+                        <select name="project" class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / Direct Concession</option>
+                            {% for prj in projects %}
+                            <option value="{{ prj.id }}">{{ prj.code }} - {{ prj.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Destination Concession / Rig <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="site" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Rig / Site...</option>
+                            {% for st in sites %}
+                            <option value="{{ st.id }}">{{ st.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Loading Origin Terminal <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="origin" required placeholder="e.g. Suez Water Desalination Terminal"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Discharge Destination / Wellsite <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="destination" required placeholder="e.g. Rig EDC-54, Morgan Concession"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Departure Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="departure_date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Arrival Date (Optional)
+                        </label>
+                        <input type="date" name="arrival_date"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Tanker Truck License Plate <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="truck_plate" required placeholder="e.g. TNK-54 / EGY-9182"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Tanker Driver Full Name <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="driver_name" required placeholder="e.g. Tarek Mansour"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Odometer & Tariff Row -->
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5 p-3.5 bg-slate-50/70 rounded-xl border border-slate-200">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Start Odometer (KM) <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.1" name="start_odometer_km" x-model="addForm.start_odometer_km" required placeholder="124500.0"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            End Odometer (KM) <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.1" name="end_odometer_km" x-model="addForm.end_odometer_km" required placeholder="125120.0"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Rate / KM ($) <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.01" name="rate_per_km" x-model="addForm.rate_per_km" required placeholder="2.50"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Base Mob Fee ($)
+                        </label>
+                        <input type="number" step="0.01" name="base_trip_charge" x-model="addForm.base_trip_charge" placeholder="0.00"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white">
+                    </div>
+                </div>
+
+                <!-- Hidden distance_km input synchronized with calculation -->
+                <input type="hidden" name="distance_km" :value="addForm.distance_km">
+
+                <!-- Real-Time Reactive Calculation Preview Card -->
+                <div class="p-3.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-3"
+                     :class="addForm.isOdometerInvalid ? 'bg-rose-50 border-rose-200' : 'bg-oil-50 border-oil-200'">
+                    <div class="flex items-center gap-2">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                             :class="addForm.isOdometerInvalid ? 'bg-rose-100 text-oilred-600' : 'bg-oil-100 text-oil-800'">
+                            <i :data-lucide="addForm.isOdometerInvalid ? 'alert-triangle' : 'calculator'" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <span class="block font-bold text-slate-800 text-[11px]" x-show="!addForm.isOdometerInvalid">
+                                Calculated Billed Distance: <strong class="font-mono text-oil-800" x-text="addForm.distance_km + ' KM'"></strong>
+                            </span>
+                            <span class="block font-bold text-oilred-700 text-[11px]" x-show="addForm.isOdometerInvalid">
+                                Invalid Odometer: End reading is less than start reading!
+                            </span>
+                            <span class="text-[10px] text-slate-500" x-show="!addForm.isOdometerInvalid">
+                                Distance = End Odo - Start Odo &bull; Total = (KM &times; Rate) + Mob Fee
+                            </span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Estimated Charge</span>
+                        <span class="text-base font-black font-mono"
+                              :class="addForm.isOdometerInvalid ? 'text-slate-400' : 'text-emerald-700'"
+                              x-text="'$' + addForm.total_charge"></span>
+                    </div>
+                </div>
+
+                <div class="flex items-center pt-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input type="checkbox" name="is_billed" value="true" class="w-4 h-4 text-oil-800 rounded border-slate-300">
+                        <span>Mark as Billed on Client Invoice</span>
+                    </label>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            :disabled="addForm.isOdometerInvalid"
+                            :class="addForm.isOdometerInvalid ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-oil-800 hover:bg-oil-900 text-white'"
+                            class="px-4 py-2 font-bold rounded-xl shadow-2xs">
+                        Log Tanker Trip
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Alpine.js Edit Tanker Trip Modal with Reactive Distance & Cost Calculation -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Liquid Hauling Tanker Trip</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating Ticket ' + editHaul.ticket_number"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Billed Warning Notice -->
+            <div x-show="editHaul.is_billed" class="p-3 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs flex items-center gap-2">
+                <i data-lucide="lock" class="w-4 h-4 shrink-0 text-amber-600"></i>
+                <span><strong>Notice:</strong> This tanker ticket is locked because it has already been billed to a client invoice.</span>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div x-show="editLoading" class="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-3">
+                <div class="w-8 h-8 border-2 border-oil-200 border-t-oil-800 rounded-full animate-spin"></div>
+                <span class="text-xs font-semibold">Hydrating tanker ticket details from server...</span>
+            </div>
+
+            <form x-show="!editLoading" method="post" :action="'/finance/liquid-hauling/' + editHaul.id + '/edit/'" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Tanker Ticket # <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="ticket_number" x-model="editHaul.ticket_number" required :disabled="editHaul.is_billed"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Liquid Cargo Classification <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="cargo_type" x-model="editHaul.cargo_type" required :disabled="editHaul.is_billed"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                            <option value="CRUDE_OIL">Crude Oil Hauling</option>
+                            <option value="DRILLING_WATER">Drilling Water Hauling</option>
+                            <option value="POTABLE_WATER">Potable Camp Water</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Client Operator <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="client" x-model="editHaul.client" required :disabled="editHaul.is_billed"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                            {% for cli in clients %}
+                            <option value="{{ cli.id }}">{{ cli.code }} - {{ cli.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Oilfield Project
+                        </label>
+                        <select name="project" x-model="editHaul.project" :disabled="editHaul.is_billed"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                            <option value="">None / Direct Concession</option>
+                            {% for prj in projects %}
+                            <option value="{{ prj.id }}">{{ prj.code }} - {{ prj.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Destination Concession / Rig <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="site" x-model="editHaul.site" required :disabled="editHaul.is_billed"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                            {% for st in sites %}
+                            <option value="{{ st.id }}">{{ st.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Loading Origin Terminal <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="origin" x-model="editHaul.origin" required :disabled="editHaul.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Discharge Destination / Wellsite <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="destination" x-model="editHaul.destination" required :disabled="editHaul.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Departure Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="departure_date" x-model="editHaul.departure_date" required :disabled="editHaul.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Arrival Date (Optional)
+                        </label>
+                        <input type="date" name="arrival_date" x-model="editHaul.arrival_date" :disabled="editHaul.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Tanker Truck License Plate <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="truck_plate" x-model="editHaul.truck_plate" required :disabled="editHaul.is_billed"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Tanker Driver Full Name <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="driver_name" x-model="editHaul.driver_name" required :disabled="editHaul.is_billed"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500">
+                    </div>
+                </div>
+
+                <!-- Odometer & Tariff Inputs -->
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5 p-3.5 bg-slate-50/70 rounded-xl border border-slate-200">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Start Odometer (KM) <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.1" name="start_odometer_km" x-model="editHaul.start_odometer_km" required :disabled="editHaul.is_billed"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white disabled:bg-slate-100">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            End Odometer (KM) <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.1" name="end_odometer_km" x-model="editHaul.end_odometer_km" required :disabled="editHaul.is_billed"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white disabled:bg-slate-100">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Rate / KM ($) <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.01" name="rate_per_km" x-model="editHaul.rate_per_km" required :disabled="editHaul.is_billed"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white disabled:bg-slate-100">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Base Mob Fee ($)
+                        </label>
+                        <input type="number" step="0.01" name="base_trip_charge" x-model="editHaul.base_trip_charge" :disabled="editHaul.is_billed"
+                               class="w-full px-3 py-1.5 font-mono font-semibold border border-slate-200 rounded-lg focus:border-oil-500 focus:outline-none bg-white disabled:bg-slate-100">
+                    </div>
+                </div>
+
+                <!-- Hidden distance_km input synchronized with calculation -->
+                <input type="hidden" name="distance_km" :value="editHaul.distance_km">
+
+                <!-- Real-Time Reactive Calculation Preview Card -->
+                <div class="p-3.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-3"
+                     :class="editHaul.isOdometerInvalid ? 'bg-rose-50 border-rose-200' : 'bg-oil-50 border-oil-200'">
+                    <div class="flex items-center gap-2">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                             :class="editHaul.isOdometerInvalid ? 'bg-rose-100 text-oilred-600' : 'bg-oil-100 text-oil-800'">
+                            <i :data-lucide="editHaul.isOdometerInvalid ? 'alert-triangle' : 'calculator'" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <span class="block font-bold text-slate-800 text-[11px]" x-show="!editHaul.isOdometerInvalid">
+                                Calculated Billed Distance: <strong class="font-mono text-oil-800" x-text="editHaul.distance_km + ' KM'"></strong>
+                            </span>
+                            <span class="block font-bold text-oilred-700 text-[11px]" x-show="editHaul.isOdometerInvalid">
+                                Invalid Odometer: End reading is less than start reading!
+                            </span>
+                            <span class="text-[10px] text-slate-500" x-show="!editHaul.isOdometerInvalid">
+                                Distance = End Odo - Start Odo &bull; Total = (KM &times; Rate) + Mob Fee
+                            </span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Hauling Tariff</span>
+                        <span class="text-base font-black font-mono"
+                              :class="editHaul.isOdometerInvalid ? 'text-slate-400' : 'text-emerald-700'"
+                              x-text="'$' + editHaul.total_charge"></span>
+                    </div>
+                </div>
+
+                <div class="flex items-center pt-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input type="checkbox" name="is_billed" value="true" x-model="editHaul.is_billed" :disabled="editHaul.is_billed" class="w-4 h-4 text-oil-800 rounded border-slate-300">
+                        <span>Mark as Billed on Client Invoice</span>
+                    </label>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            :disabled="editHaul.is_billed || editHaul.isOdometerInvalid"
+                            :class="(editHaul.is_billed || editHaul.isOdometerInvalid) ? 'opacity-40 cursor-not-allowed bg-slate-400' : 'bg-oil-800 hover:bg-oil-900 text-white'"
+                            class="px-4 py-2 font-bold rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. Alpine.js Delete Confirmation Modal -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Delete Tanker Haul Ticket?</h3>
+                    <p class="text-[11px] text-slate-500">Permanent removal of liquid hauling transit record.</p>
+                </div>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+                <p class="text-slate-600">
+                    Are you sure you want to delete tanker ticket <strong class="text-oil-800 font-mono" x-text="deleteHaul.ticket_number"></strong>?
+                </p>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-[11px] space-y-1">
+                    <div><strong>Cargo Type:</strong> <span x-text="deleteHaul.cargo"></span></div>
+                    <div><strong>Billed Distance:</strong> <span x-text="deleteHaul.distance + ' KM'"></span></div>
+                    <div x-show="deleteHaul.is_billed" class="text-oilred-600 font-bold mt-1">
+                        ⚠️ WARNING: This tanker ticket has already been billed. Billed tickets cannot be deleted!
+                    </div>
+                </div>
+            </div>
+            <form method="post" :action="'/finance/liquid-hauling/' + deleteHaul.id + '/delete/'" class="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+                {% csrf_token %}
+                <button type="button" @click="deleteModalOpen = false"
+                        class="px-4 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                    Cancel
+                </button>
+                <button type="submit"
+                        :disabled="deleteHaul.is_billed"
+                        :class="deleteHaul.is_billed ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-oilred-600 hover:bg-oilred-700'"
+                        class="px-4 py-2 text-xs font-bold text-white rounded-xl shadow-2xs">
+                    Confirm Delete
+                </button>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Drilling Tools Fleet | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<!-- Header Card -->
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-2 mb-1.5">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    Tubular & BHA Registry
+                </span>
+                <span class="text-xs text-slate-400 font-medium">{{ active_branch.name|default:"Active Yard" }} Fleet Scoped</span>
+            </div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                Drilling Tools Asset Fleet
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                Serialized downhole equipment: Drill Pipe, HWDP, Drill Collars, Stabilizers, Hole Openers with NDT certifications.
+            </p>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+            <a href="{% url 'drilling_rentals:contract_list' %}"
+               class="px-3.5 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-oil-800 border border-slate-200 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5">
+                <i data-lucide="file-text" class="w-3.5 h-3.5 text-oil-500"></i>
+                <span>Rental Contracts</span>
+            </a>
+            <a href="/admin/drilling_rentals/drillingtool/add/"
+               class="px-4 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-xs flex items-center gap-1.5">
+                <i data-lucide="plus-circle" class="w-4 h-4 text-oilgold-400"></i>
+                <span>New Tool Asset</span>
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Fleet Status KPI Cards -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Available in {{ active_branch.name|default:"Yard" }}</span>
+        <div class="mt-2 flex items-baseline justify-between">
+            <h3 class="text-2xl font-extrabold text-emerald-700">{{ available_count }}</h3>
+            <span class="text-xs text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                {{ active_branch.code|default:"Yard" }}
+            </span>
+        </div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">On Rig Hire</span>
+        <div class="mt-2 flex items-baseline justify-between">
+            <h3 class="text-2xl font-extrabold text-oil-800">{{ on_rent_count }}</h3>
+            <span class="text-xs text-oil-600 font-semibold bg-oil-50 px-2 py-0.5 rounded border border-oil-200">Active</span>
+        </div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+        <span class="text-xs font-bold text-oil-800 uppercase tracking-wider">Inspection Due / Expired</span>
+        <div class="mt-2 flex items-baseline justify-between">
+            <h3 class="text-2xl font-extrabold text-oilred-600">{{ inspection_due_count }}</h3>
+            <span class="text-xs text-oilred-600 font-semibold bg-oilred-50 px-2 py-0.5 rounded border border-oilred-200">Action</span>
+        </div>
+    </div>
+</div>
+
+<!-- Tool Table Card -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+    <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50">
+        <form method="get" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div class="relative flex-1 sm:w-64">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                <input type="text" name="search" value="{{ request.GET.search }}" placeholder="Search serial, thread, grade..."
+                       class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500">
+            </div>
+            <select name="tool_type" class="py-1.5 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+                <option value="">All Tool Types</option>
+                {% for code, label in tool_types %}
+                <option value="{{ code }}" {% if request.GET.tool_type == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="status" class="py-1.5 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+                <option value="">All Statuses</option>
+                {% for code, label in status_choices %}
+                <option value="{{ code }}" {% if request.GET.status == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="px-3 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">Filter</button>
+            {% if request.GET.search or request.GET.tool_type or request.GET.status %}
+            <a href="{% url 'drilling_rentals:tool_list' %}" class="text-xs text-slate-500 hover:text-oilred-600">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                <tr>
+                    <th class="px-5 py-3">Serial #</th>
+                    <th class="px-3 py-3">Classification</th>
+                    <th class="px-3 py-3">Connection</th>
+                    <th class="px-3 py-3">Grade / Dimensions</th>
+                    <th class="px-3 py-3 text-right">Hours</th>
+                    <th class="px-3 py-3">Location</th>
+                    <th class="px-3 py-3 text-center">Inspection</th>
+                    <th class="px-3 py-3 text-center">Status</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-slate-700">
+                {% for t in tools %}
+                <tr class="hover:bg-slate-50/70 transition-colors">
+                    <td class="px-5 py-3 font-semibold text-oil-800 font-mono">
+                        {{ t.serial_number }}
+                    </td>
+                    <td class="px-3 py-3 font-medium text-slate-900">
+                        {{ t.get_tool_type_display }}
+                    </td>
+                    <td class="px-3 py-3 font-mono text-[11px] text-oil-700">
+                        {{ t.api_connection }}
+                    </td>
+                    <td class="px-3 py-3 text-slate-600">
+                        {{ t.grade }} • OD: {{ t.outer_diameter }}"
+                    </td>
+                    <td class="px-3 py-3 text-right font-mono font-medium">
+                        {{ t.cumulative_drilling_hours|floatformat:1 }} hrs
+                    </td>
+                    <td class="px-3 py-3 text-slate-700 text-xs">
+                        <span class="font-medium text-oil-800 block truncate max-w-[150px]">{{ t.current_location }}</span>
+                        {% if t.status == 'AVAILABLE' %}
+                        <span class="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 mt-0.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Current Yard
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="px-3 py-3 text-center">
+                        {% if t.is_inspection_valid %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                            Valid ({{ t.inspection_expiry_date|date:"M Y" }})
+                        </span>
+                        {% elif t.inspection_expiry_date %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200">
+                            Expired
+                        </span>
+                        {% else %}
+                        <span class="text-slate-400 text-[10px]">No cert</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-3 py-3 text-center">
+                        {% if t.status == 'AVAILABLE' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                            Yard Available
+                        </span>
+                        {% elif t.status == 'ON_RENT' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oil-700 bg-oil-50 border border-oil-200">
+                            On Rig
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200">
+                            {{ t.get_status_display }}
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                        <a href="/admin/drilling_rentals/drillingtool/{{ t.pk }}/change/" class="p-1 text-slate-400 hover:text-oil-800" title="Edit in Admin">
+                            <i data-lucide="edit-3" class="w-4 h-4"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="px-5 py-10 text-center text-slate-400">
+                        No drilling tools found in fleet matching criteria.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if is_paginated %}
+    <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-between bg-white text-xs text-slate-500">
+        <div>
+            Showing <span class="font-semibold text-slate-700">{{ page_obj.start_index }}</span> to <span class="font-semibold text-slate-700">{{ page_obj.end_index }}</span> of <span class="font-semibold text-slate-700">{{ paginator.count }}</span> entries
+        </div>
+        <div class="flex items-center gap-1.5">
+            {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.tool_type %}&tool_type={{ request.GET.tool_type }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}"
+               class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
+                Previous
+            </a>
+            {% endif %}
+            <span class="px-2 py-1 text-slate-600 font-medium">
+                Page {{ page_obj.number }} of {{ paginator.num_pages }}
+            </span>
+            {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.tool_type %}&tool_type={{ request.GET.tool_type }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}"
+               class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
+                Next
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

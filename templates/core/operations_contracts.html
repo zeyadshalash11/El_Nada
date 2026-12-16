@@ -1,0 +1,939 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Contracts & Rate Schedules | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModalOpen: {% if form.errors %}true{% else %}new URLSearchParams(window.location.search).has('add') || new URLSearchParams(window.location.search).get('action') === 'create'{% endif %},
+    editModalOpen: false,
+    deleteModalOpen: false,
+    addItemModalOpen: false,
+    editItemModalOpen: false,
+    deleteItemModalOpen: false,
+    expandedContracts: [],
+
+    editContract: {
+        id: '',
+        schedule_number: '',
+        contract_reference: '',
+        client: '',
+        project: '',
+        title: '',
+        start_date: '',
+        end_date: '',
+        ceiling_budget_usd: '',
+        is_active: true
+    },
+    deleteContract: {
+        id: '',
+        label: ''
+    },
+    addItemContract: {
+        id: '',
+        schedule_number: ''
+    },
+    editItem: {
+        id: '',
+        schedule_id: '',
+        item_code: '',
+        description: '',
+        service_category: 'DRILLING_TOOL',
+        agreed_unit_rate: '',
+        max_authorized_quantity: '',
+        consumed_quantity: '0.00',
+        unit_of_measure: 'DAY',
+        is_active: true
+    },
+    deleteItem: {
+        id: '',
+        label: '',
+        schedule_number: ''
+    },
+
+    toggleContract(id) {
+        if (this.expandedContracts.includes(id)) {
+            this.expandedContracts = this.expandedContracts.filter(x => x !== id);
+        } else {
+            this.expandedContracts.push(id);
+        }
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    isExpanded(id) {
+        return this.expandedContracts.includes(id);
+    },
+    openEdit(data) {
+        this.editContract = Object.assign({}, data);
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    openDelete(id, label) {
+        this.deleteContract = { id: id, label: label };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    openAddItem(contractId, scheduleNumber) {
+        this.addItemContract = { id: contractId, schedule_number: scheduleNumber };
+        this.addItemModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    openEditItem(data) {
+        this.editItem = Object.assign({}, data);
+        this.editItemModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    openDeleteItem(id, label, scheduleNumber) {
+        this.deleteItem = { id: id, label: label, schedule_number: scheduleNumber || '' };
+        this.deleteItemModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Executive Operations Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'core:operations_data_entry' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Operations Hub
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Commercial Master Registry
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Contracts &amp; Agreed Rate Schedules
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Authorized client agreements, agreed line-item rental/service rates, quantity caps, and validity terms.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="addModalOpen = true"
+                        class="px-4 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ Add Contract Schedule</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="file-text" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Schedules</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">{{ total_count|default:contracts.count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active In Scope</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">{{ active_count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="briefcase" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Clients Covered</p>
+                <p class="text-lg font-extrabold text-amber-800 font-mono">{{ clients_count|default:clients.count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <i data-lucide="dollar-sign" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Authorized Ceiling</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">${{ total_ceiling_usd|intcomma|default:"0.00" }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-xl">
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}" placeholder="Search schedule number, agreement ID, or title..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+                <select name="status" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Statuses</option>
+                    <option value="active" {% if status_filter == 'active' or selected_status == 'active' %}selected{% endif %}>Active Only</option>
+                    <option value="inactive" {% if status_filter == 'inactive' or selected_status == 'inactive' %}selected{% endif %}>Inactive</option>
+                </select>
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">
+                    Filter
+                </button>
+                {% if search_query or status_filter or selected_status %}
+                <a href="{% url 'core:operations_contracts' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium">
+                Showing <span class="font-bold text-oil-800">{{ contracts.count }}</span> schedule{{ contracts.count|pluralize }}
+            </div>
+        </div>
+
+        <!-- Interactive Data Table -->
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3.5">Schedule / Contract #</th>
+                        <th class="px-3 py-3.5">Client Operator</th>
+                        <th class="px-3 py-3.5">Title &amp; Agreement ID</th>
+                        <th class="px-3 py-3.5 text-center">Validity Term</th>
+                        <th class="px-3 py-3.5 text-right">Ceiling Budget</th>
+                        <th class="px-3 py-3.5 text-center">Status</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for c in contracts %}
+                    <tr class="hover:bg-slate-50/70 transition-colors" :class="isExpanded('{{ c.pk }}') ? 'bg-oil-50/30 font-semibold' : ''">
+                        <td class="px-5 py-3 font-semibold text-oil-800 font-mono">
+                            <div class="flex items-center gap-2">
+                                <button type="button"
+                                        @click="toggleContract('{{ c.pk }}')"
+                                        class="p-1 rounded-lg text-slate-400 hover:text-oil-800 hover:bg-slate-100 transition-colors"
+                                        :title="isExpanded('{{ c.pk }}') ? 'Collapse scope items' : 'Expand scope items'">
+                                    <i :data-lucide="isExpanded('{{ c.pk }}') ? 'chevron-down' : 'chevron-right'" class="w-4 h-4 text-oil-600"></i>
+                                </button>
+                                <div>
+                                    <span class="block">{{ c.schedule_number }}</span>
+                                    <button type="button"
+                                            @click="toggleContract('{{ c.pk }}')"
+                                            class="inline-flex items-center gap-1 text-[10px] font-sans font-medium text-slate-500 hover:text-oil-700">
+                                        <i data-lucide="layers" class="w-2.5 h-2.5 text-oil-500"></i>
+                                        <span>{{ c.line_items.all|length }} item{{ c.line_items.all|length|pluralize }}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-3 py-3 font-bold text-slate-900">
+                            {{ c.client.name }}
+                            <span class="block text-[10px] font-mono text-slate-400">{{ c.client.code }}</span>
+                        </td>
+                        <td class="px-3 py-3 text-slate-800">
+                            <div class="font-semibold">{{ c.title }}</div>
+                            <div class="font-mono text-[10px] text-slate-400">Ref: {{ c.contract_reference }}</div>
+                        </td>
+                        <td class="px-3 py-3 text-center font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                            {{ c.start_date|date:"d M Y" }} &rarr; {{ c.end_date|date:"d M Y" }}
+                        </td>
+                        <td class="px-3 py-3 text-right font-mono font-semibold text-slate-800">
+                            {% if c.ceiling_budget_usd %}${{ c.ceiling_budget_usd|intcomma }}{% else %}<span class="text-slate-400">Open</span>{% endif %}
+                        </td>
+                        <td class="px-3 py-3 text-center">
+                            {% if c.is_active %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                Active Schedule
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Inactive
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button"
+                                        @click="openAddItem('{{ c.pk }}', '{{ c.schedule_number|escapejs }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg transition-colors inline-flex items-center gap-1"
+                                        title="Add Scope Item">
+                                    <i data-lucide="plus-circle" class="w-3 h-3 text-emerald-600"></i>
+                                    <span>+ Item</span>
+                                </button>
+                                <button type="button"
+                                        @click="openEdit({
+                                            id: '{{ c.pk }}',
+                                            schedule_number: '{{ c.schedule_number|escapejs }}',
+                                            contract_reference: '{{ c.contract_reference|escapejs }}',
+                                            client: '{{ c.client_id }}',
+                                            project: '{{ c.project_id|default:'' }}',
+                                            title: '{{ c.title|escapejs }}',
+                                            start_date: '{{ c.start_date|date:'Y-m-d' }}',
+                                            end_date: '{{ c.end_date|date:'Y-m-d' }}',
+                                            ceiling_budget_usd: '{{ c.ceiling_budget_usd|default:'' }}',
+                                            is_active: {% if c.is_active %}true{% else %}false{% endif %}
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button"
+                                        @click="openDelete('{{ c.pk }}', '{{ c.schedule_number|escapejs }} - {{ c.title|escapejs }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <!-- Expandable Contract Schedule Items Drawer -->
+                    <tr x-show="isExpanded('{{ c.pk }}')" x-cloak class="bg-slate-50/80 border-y border-slate-200">
+                        <td colspan="7" class="p-4 sm:p-5">
+                            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
+                                <!-- Drawer Header Bar -->
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <div class="w-6 h-6 rounded-lg bg-oil-100 text-oil-800 flex items-center justify-center shrink-0">
+                                            <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        </div>
+                                        <h4 class="text-xs font-extrabold text-oil-800 uppercase tracking-wider">
+                                            Scope &amp; Agreed Rate Items
+                                        </h4>
+                                        <span class="text-slate-300">•</span>
+                                        <span class="font-mono text-xs font-semibold text-slate-600">
+                                            Schedule: <strong class="text-oil-800">{{ c.schedule_number }}</strong>
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                                            {{ c.line_items.all|length }} Item{{ c.line_items.all|length|pluralize }} Listed
+                                        </span>
+                                    </div>
+                                    <button type="button"
+                                            @click="openAddItem('{{ c.pk }}', '{{ c.schedule_number|escapejs }}')"
+                                            class="px-3 py-1.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
+                                        <i data-lucide="plus" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                                        <span>+ Add Scope Item</span>
+                                    </button>
+                                </div>
+
+                                <!-- Scope Items Table -->
+                                {% if c.line_items.all %}
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-xs">
+                                        <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                                            <tr>
+                                                <th class="px-3.5 py-2.5">Item Code</th>
+                                                <th class="px-3.5 py-2.5">Description</th>
+                                                <th class="px-3 py-2.5">Category</th>
+                                                <th class="px-3 py-2.5 text-right">Agreed Rate</th>
+                                                <th class="px-3 py-2.5 text-right">Max Authorized</th>
+                                                <th class="px-3 py-2.5 text-right">Consumed</th>
+                                                <th class="px-3 py-2.5 text-right">Remaining</th>
+                                                <th class="px-2.5 py-2.5 text-center">Unit</th>
+                                                <th class="px-3 py-2.5 text-center">Status</th>
+                                                <th class="px-3.5 py-2.5 text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                                            {% for item in c.line_items.all %}
+                                            <tr class="hover:bg-slate-50/70 transition-colors">
+                                                <td class="px-3.5 py-2.5 font-mono font-bold text-oil-800 whitespace-nowrap">
+                                                    {{ item.item_code }}
+                                                </td>
+                                                <td class="px-3.5 py-2.5 text-slate-800 font-medium max-w-xs truncate" title="{{ item.description }}">
+                                                    {{ item.description }}
+                                                </td>
+                                                <td class="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-oil-50 text-oil-700 border border-oil-100">
+                                                        {{ item.get_service_category_display|default:item.service_category }}
+                                                    </span>
+                                                </td>
+                                                <td class="px-3 py-2.5 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+                                                    ${{ item.agreed_unit_rate|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2.5 text-right font-mono font-medium text-slate-700 whitespace-nowrap">
+                                                    {{ item.max_authorized_quantity|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2.5 text-right font-mono font-medium text-slate-700 whitespace-nowrap">
+                                                    {{ item.consumed_quantity|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap {% if item.is_exhausted %}text-oilred-600{% else %}text-emerald-700{% endif %}">
+                                                    {{ item.remaining_quantity|intcomma }}
+                                                </td>
+                                                <td class="px-2.5 py-2.5 text-center font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                                    {{ item.unit_of_measure }}
+                                                </td>
+                                                <td class="px-3 py-2.5 text-center whitespace-nowrap">
+                                                    {% if not item.is_active %}
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                                        Inactive
+                                                    </span>
+                                                    {% elif item.is_exhausted %}
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oilred-700 bg-rose-50 border border-rose-200">
+                                                        Exhausted Cap
+                                                    </span>
+                                                    {% else %}
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                                        Active
+                                                    </span>
+                                                    {% endif %}
+                                                </td>
+                                                <td class="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                                    <div class="inline-flex items-center gap-1">
+                                                        <button type="button"
+                                                                @click="openEditItem({
+                                                                    id: '{{ item.pk }}',
+                                                                    schedule_id: '{{ c.pk }}',
+                                                                    item_code: '{{ item.item_code|escapejs }}',
+                                                                    description: '{{ item.description|escapejs }}',
+                                                                    service_category: '{{ item.service_category|escapejs }}',
+                                                                    agreed_unit_rate: '{{ item.agreed_unit_rate }}',
+                                                                    max_authorized_quantity: '{{ item.max_authorized_quantity }}',
+                                                                    consumed_quantity: '{{ item.consumed_quantity }}',
+                                                                    unit_of_measure: '{{ item.unit_of_measure|escapejs }}',
+                                                                    is_active: {% if item.is_active %}true{% else %}false{% endif %}
+                                                                })"
+                                                                class="px-2 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                                            <i data-lucide="edit-2" class="w-3 h-3 text-oil-600"></i>
+                                                            <span>Edit</span>
+                                                        </button>
+                                                        <button type="button"
+                                                                @click="openDeleteItem('{{ item.pk }}', '{{ item.item_code|escapejs }} - {{ item.description|escapejs }}', '{{ c.schedule_number|escapejs }}')"
+                                                                class="px-2 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                                            <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                                            <span>Delete</span>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {% else %}
+                                <div class="py-6 px-4 text-center text-slate-400 bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
+                                    <i data-lucide="layers" class="w-6 h-6 text-slate-300 mx-auto mb-1.5"></i>
+                                    <p class="text-xs font-semibold text-slate-600">No scope items registered for this contract schedule</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Add agreed billable line items with unit rates and authorized quantity allowances.</p>
+                                    <button type="button"
+                                            @click="openAddItem('{{ c.pk }}', '{{ c.schedule_number|escapejs }}')"
+                                            class="mt-2.5 px-3 py-1.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all inline-flex items-center gap-1.5 shadow-2xs">
+                                        <i data-lucide="plus" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                                        <span>+ Add First Scope Item</span>
+                                    </button>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="file-question" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No contract schedules registered</p>
+                                <p class="text-xs text-slate-400">Get started by creating your first client agreed rate schedule.</p>
+                                <button type="button" @click="addModalOpen = true" class="mt-2 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl">
+                                    + Add Contract Schedule
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 4. Alpine.js Add Contract Modal -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="file-plus" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Add Contract Schedule</h3>
+                        <p class="text-[11px] text-slate-400">Create new master rate schedule agreement</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" action="{% url 'core:operations_contract_create' %}" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Schedule # <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="schedule_number" required placeholder="e.g. SCH-2026-GUPCO-01"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Contract Agreement Ref <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="contract_reference" required placeholder="e.g. AGR-2026-081"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Client Operator <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="client" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Operator Client...</option>
+                            {% for cli in clients %}
+                            <option value="{{ cli.id }}">{{ cli.code }} - {{ cli.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Associated Project (Optional)
+                        </label>
+                        <select name="project" class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / General Concession</option>
+                            {% for prj in projects %}
+                            <option value="{{ prj.id }}">{{ prj.code }} - {{ prj.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Schedule Title / Scope Description <span class="text-oilred-600">*</span>
+                    </label>
+                    <input type="text" name="title" required placeholder="e.g. Authorized Downhole Drilling Tubulars &amp; Flowline Rate Schedule"
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Effective Start Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="start_date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Effective End Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="end_date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Authorized Ceiling Budget (USD)
+                        </label>
+                        <input type="number" step="0.01" name="ceiling_budget_usd" placeholder="Optional budget limit"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div class="flex items-center pt-6">
+                        <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                            <input type="checkbox" name="is_active" value="true" checked class="w-4 h-4 text-oil-800 rounded border-slate-300">
+                            <span>Is Active Schedule</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Create Schedule
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 5. Alpine.js Edit Contract Modal -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Contract Schedule</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + editContract.schedule_number"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" :action="'/operations/contracts/' + editContract.id + '/edit/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Schedule #</label>
+                        <input type="text" name="schedule_number" x-model="editContract.schedule_number" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contract Agreement Ref</label>
+                        <input type="text" name="contract_reference" x-model="editContract.contract_reference" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Operator</label>
+                        <select name="client" x-model="editContract.client" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for cli in clients %}
+                            <option value="{{ cli.id }}">{{ cli.code }} - {{ cli.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Associated Project</label>
+                        <select name="project" x-model="editContract.project" class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / General Concession</option>
+                            {% for prj in projects %}
+                            <option value="{{ prj.id }}">{{ prj.code }} - {{ prj.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Schedule Title</label>
+                    <input type="text" name="title" x-model="editContract.title" required
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Start Date</label>
+                        <input type="date" name="start_date" x-model="editContract.start_date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">End Date</label>
+                        <input type="date" name="end_date" x-model="editContract.end_date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Authorized Ceiling (USD)</label>
+                        <input type="number" step="0.01" name="ceiling_budget_usd" x-model="editContract.ceiling_budget_usd"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div class="flex items-center pt-6">
+                        <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                            <input type="checkbox" name="is_active" value="true" x-model="editContract.is_active" class="w-4 h-4 text-oil-800 rounded border-slate-300">
+                            <span>Is Active Schedule</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Alpine.js Delete Confirmation Modal -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Deactivate Contract Schedule?</h3>
+                    <p class="text-[11px] text-slate-500">Soft deactivation preserves past operational history.</p>
+                </div>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+                <p class="text-slate-600">
+                    Are you sure you want to deactivate <strong class="text-oil-800 font-mono" x-text="deleteContract.label"></strong>?
+                </p>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                    Contract line items will no longer be eligible for newly recorded timesheets or trip tickets.
+                </div>
+            </div>
+            <form method="post" :action="'/operations/contracts/' + deleteContract.id + '/delete/'" class="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+                {% csrf_token %}
+                <button type="button" @click="deleteModalOpen = false"
+                        class="px-4 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                    Cancel
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 text-xs font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                    Confirm Deactivation
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. Alpine.js Add Scope Item Modal -->
+    <div x-show="addItemModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addItemModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="addItemModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="layers" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Add Contract Scope Item</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Adding rate line item to ' + addItemContract.schedule_number"></p>
+                    </div>
+                </div>
+                <button type="button" @click="addItemModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" :action="'/operations/contracts/' + addItemContract.id + '/items/create/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Item / Service Code <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="item_code" required placeholder="e.g. TOOL-HWDP-350"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Service Category <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="service_category" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="DRILLING_TOOL">Downhole Drilling Tubular Rental</option>
+                            <option value="EQUIPMENT_RENTAL">Handling &amp; Surface Equipment Rental</option>
+                            <option value="SPARE_PARTS">Warehouse Spare Parts / Consumables</option>
+                            <option value="PER_KM_TRANSPORT">Overland Per-KM Heavy Haulage</option>
+                            <option value="MANPOWER_SUPPLY">Specialized Rig Crew Manpower</option>
+                            <option value="PASS_THROUGH_SUPPLY">Drop-Ship Pass-Through Supply</option>
+                            <option value="OTHER">Standby &amp; Technical Services</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Item Description <span class="text-oilred-600">*</span>
+                    </label>
+                    <input type="text" name="description" required placeholder="e.g. 3.5-inch Heavy Weight Drill Pipe (Spiral Range 2)"
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Agreed Unit Rate ($) <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.01" min="0" name="agreed_unit_rate" required placeholder="0.00"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Max Authorized Qty <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.01" min="0" name="max_authorized_quantity" required placeholder="100.00"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Consumed Qty
+                        </label>
+                        <input type="number" step="0.01" min="0" name="consumed_quantity" value="0.00" placeholder="0.00"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Unit of Measure <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="unit_of_measure" required value="DAY" placeholder="e.g. DAY, MTR, HRS, UNIT, KM, TON"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div class="flex items-center pt-6">
+                        <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                            <input type="checkbox" name="is_active" value="true" checked class="w-4 h-4 text-oil-800 rounded border-slate-300">
+                            <span>Is Active Scope Item</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="addItemModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        + Add Scope Item
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 8. Alpine.js Edit Scope Item Modal -->
+    <div x-show="editItemModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editItemModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="editItemModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Contract Scope Item</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + editItem.item_code"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editItemModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" :action="'/operations/contracts/items/' + editItem.id + '/edit/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Item / Service Code</label>
+                        <input type="text" name="item_code" x-model="editItem.item_code" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Service Category</label>
+                        <select name="service_category" x-model="editItem.service_category" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="DRILLING_TOOL">Downhole Drilling Tubular Rental</option>
+                            <option value="EQUIPMENT_RENTAL">Handling &amp; Surface Equipment Rental</option>
+                            <option value="SPARE_PARTS">Warehouse Spare Parts / Consumables</option>
+                            <option value="PER_KM_TRANSPORT">Overland Per-KM Heavy Haulage</option>
+                            <option value="MANPOWER_SUPPLY">Specialized Rig Crew Manpower</option>
+                            <option value="PASS_THROUGH_SUPPLY">Drop-Ship Pass-Through Supply</option>
+                            <option value="OTHER">Standby &amp; Technical Services</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Item Description</label>
+                    <input type="text" name="description" x-model="editItem.description" required
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Agreed Unit Rate ($)</label>
+                        <input type="number" step="0.01" min="0" name="agreed_unit_rate" x-model="editItem.agreed_unit_rate" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Max Authorized Qty</label>
+                        <input type="number" step="0.01" min="0" name="max_authorized_quantity" x-model="editItem.max_authorized_quantity" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Consumed Qty</label>
+                        <input type="number" step="0.01" min="0" name="consumed_quantity" x-model="editItem.consumed_quantity"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Unit of Measure</label>
+                        <input type="text" name="unit_of_measure" x-model="editItem.unit_of_measure" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div class="flex items-center pt-6">
+                        <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                            <input type="checkbox" name="is_active" value="true" x-model="editItem.is_active" class="w-4 h-4 text-oil-800 rounded border-slate-300">
+                            <span>Is Active Scope Item</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="editItemModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Save Item Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 9. Alpine.js Delete Scope Item Confirmation Modal -->
+    <div x-show="deleteItemModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteItemModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteItemModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Remove Scope Line Item?</h3>
+                    <p class="text-[11px] text-slate-500">Choose deactivation or permanent removal.</p>
+                </div>
+            </div>
+            <div class="p-5 space-y-4 text-xs">
+                <p class="text-slate-600">
+                    Are you sure you want to remove item <strong class="text-oil-800 font-mono" x-text="deleteItem.label"></strong>?
+                </p>
+                <form method="post" :action="'/operations/contracts/items/' + deleteItem.id + '/delete/'" class="space-y-4">
+                    {% csrf_token %}
+                    <div class="space-y-2">
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-100/70 transition-colors">
+                            <input type="radio" name="action" value="deactivate" checked class="mt-0.5 text-oil-800 focus:ring-oil-500">
+                            <div>
+                                <span class="block font-bold text-slate-800">Deactivate Item (Soft Delete - Recommended)</span>
+                                <span class="block text-[11px] text-slate-500 mt-0.5">Prevents future work ticket allocation while preserving historical reporting and billing integrity.</span>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-rose-200 bg-rose-50/30 cursor-pointer hover:bg-rose-50/70 transition-colors">
+                            <input type="radio" name="action" value="hard_delete" class="mt-0.5 text-oilred-600 focus:ring-oilred-500">
+                            <div>
+                                <span class="block font-bold text-oilred-700">Permanently Delete</span>
+                                <span class="block text-[11px] text-slate-500 mt-0.5">Completely removes this line item record from the contract schedule database.</span>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                        <button type="button" @click="deleteItemModalOpen = false"
+                                class="px-4 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                            Cancel
+                        </button>
+                        <button type="submit"
+                                class="px-4 py-2 text-xs font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                            Confirm Removal
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

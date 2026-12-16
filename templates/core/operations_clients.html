@@ -1,0 +1,463 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Petroleum Operators &amp; Clients | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModalOpen: false,
+    editModalOpen: false,
+    deleteModalOpen: false,
+    editClient: {
+        id: '',
+        code: '',
+        name: '',
+        contact_person: '',
+        email: '',
+        phone: '',
+        billing_address: '',
+        tax_id: '',
+        default_currency: 'USD',
+        payment_terms_days: 30,
+        is_active: true
+    },
+    deleteClient: {
+        id: '',
+        label: ''
+    },
+    openEdit(data) {
+        this.editClient = Object.assign({}, data);
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    openDelete(id, label) {
+        this.deleteClient = { id: id, label: label };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'core:operations_data_entry' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Operations Hub
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        Exploration &amp; Production Clients
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Oil &amp; Gas Operators / Corporate Clients
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Authorized E&amp;P concessionaires, joint-venture operators (GUPCO, Petrobel, Agiba, BAPETCO), and commercial billing terms.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="addModalOpen = true"
+                        class="px-4 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ Add Client Operator</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="briefcase" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Operators</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">{{ total_count|default:clients.count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Operators</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">{{ active_count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <i data-lucide="dollar-sign" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">USD Denominated</p>
+                <p class="text-lg font-extrabold text-blue-800 font-mono">{{ usd_count|default:total_count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="coins" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">EGP Denominated</p>
+                <p class="text-lg font-extrabold text-amber-800 font-mono">{{ egp_count|default:"0" }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-xl">
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}" placeholder="Search client code, legal name, tax registry..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+                <select name="currency" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Currencies</option>
+                    <option value="USD" {% if selected_currency == 'USD' or currency_filter == 'USD' %}selected{% endif %}>USD ($)</option>
+                    <option value="EGP" {% if selected_currency == 'EGP' or currency_filter == 'EGP' %}selected{% endif %}>EGP</option>
+                </select>
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">
+                    Filter
+                </button>
+                {% if search_query or selected_currency or currency_filter %}
+                <a href="{% url 'core:operations_clients' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium">
+                Showing <span class="font-bold text-oil-800">{{ clients.count }}</span> operator{{ clients.count|pluralize }}
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3.5">Client Code</th>
+                        <th class="px-3 py-3.5">Oil &amp; Gas Operator Name</th>
+                        <th class="px-3 py-3.5">Currency</th>
+                        <th class="px-3 py-3.5">Contact Person &amp; Details</th>
+                        <th class="px-3 py-3.5">Tax / Commercial ID</th>
+                        <th class="px-3 py-3.5 text-center">Status</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for c in clients %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="px-5 py-3 font-semibold text-oil-800 font-mono">
+                            {{ c.code }}
+                        </td>
+                        <td class="px-3 py-3 font-bold text-slate-900">
+                            {{ c.name }}
+                        </td>
+                        <td class="px-3 py-3 font-mono font-medium text-slate-700">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold {% if c.default_currency == 'USD' %}bg-blue-50 text-blue-700 border border-blue-200{% else %}bg-amber-50 text-amber-700 border border-amber-200{% endif %}">
+                                {{ c.default_currency }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-3 text-slate-600">
+                            <div class="font-semibold text-slate-800">{{ c.contact_person|default:"Procurement Department" }}</div>
+                            <div class="font-mono text-[11px] text-slate-400">{{ c.phone|default:c.email|default:"No direct phone" }}</div>
+                        </td>
+                        <td class="px-3 py-3 font-mono text-[11px] text-slate-600">
+                            {{ c.tax_id|default:"-" }}
+                        </td>
+                        <td class="px-3 py-3 text-center">
+                            {% if c.is_active %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                Active Client
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Inactive
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button"
+                                        @click="openEdit({
+                                            id: '{{ c.pk }}',
+                                            code: '{{ c.code|escapejs }}',
+                                            name: '{{ c.name|escapejs }}',
+                                            contact_person: '{{ c.contact_person|escapejs }}',
+                                            email: '{{ c.email|escapejs }}',
+                                            phone: '{{ c.phone|escapejs }}',
+                                            billing_address: '{{ c.billing_address|escapejs }}',
+                                            tax_id: '{{ c.tax_id|escapejs }}',
+                                            default_currency: '{{ c.default_currency }}',
+                                            payment_terms_days: '{{ c.payment_terms_days }}',
+                                            is_active: {% if c.is_active %}true{% else %}false{% endif %}
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button"
+                                        @click="openDelete('{{ c.pk }}', '{{ c.code|escapejs }} - {{ c.name|escapejs }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="briefcase" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No oil clients registered</p>
+                                <button type="button" @click="addModalOpen = true" class="mt-2 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl">
+                                    + Add Client Operator
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 4. Add Client Modal -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                        <i data-lucide="briefcase" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Add Operator Client</h3>
+                        <p class="text-[11px] text-slate-400">Register new exploration &amp; production partner</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" action="{% url 'core:operations_client_create' %}" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Client Code <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="code" required placeholder="e.g. CLI-GUPCO-01"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Default Billing Currency <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="default_currency" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="USD">US Dollar ($)</option>
+                            <option value="EGP">Egyptian Pound (EGP)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Full Legal Name <span class="text-oilred-600">*</span>
+                    </label>
+                    <input type="text" name="name" required placeholder="e.g. Gulf of Suez Petroleum Company (GUPCO)"
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Person</label>
+                        <input type="text" name="contact_person" placeholder="Procurement manager"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Email</label>
+                        <input type="email" name="email" placeholder="finance@operator.com"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Phone</label>
+                        <input type="text" name="phone" placeholder="+20 2 ..."
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Tax ID / Commercial Registry</label>
+                        <input type="text" name="tax_id" placeholder="Commercial tax registration"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Payment Terms (Days)</label>
+                        <input type="number" name="payment_terms_days" value="30" min="0"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Address</label>
+                    <textarea name="billing_address" rows="2" placeholder="Official headquarters or Free Zone billing destination"
+                              class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+                <div class="flex items-center pt-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input type="checkbox" name="is_active" value="true" checked class="w-4 h-4 text-emerald-600 rounded border-slate-300">
+                        <span>Active Client Operator</span>
+                    </label>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Create Client
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 5. Edit Client Modal -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Operator Client</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + editClient.name"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" :action="'/operations/clients/' + editClient.id + '/edit/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Code</label>
+                        <input type="text" name="code" x-model="editClient.code" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Default Billing Currency</label>
+                        <select name="default_currency" x-model="editClient.default_currency" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="USD">US Dollar ($)</option>
+                            <option value="EGP">Egyptian Pound (EGP)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Operator Legal Name</label>
+                    <input type="text" name="name" x-model="editClient.name" required
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Person</label>
+                        <input type="text" name="contact_person" x-model="editClient.contact_person"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Email</label>
+                        <input type="email" name="email" x-model="editClient.email"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Contact Phone</label>
+                        <input type="text" name="phone" x-model="editClient.phone"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Tax ID</label>
+                        <input type="text" name="tax_id" x-model="editClient.tax_id"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Payment Terms (Days)</label>
+                        <input type="number" name="payment_terms_days" x-model="editClient.payment_terms_days"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Address</label>
+                    <textarea name="billing_address" x-model="editClient.billing_address" rows="2"
+                              class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+                <div class="flex items-center pt-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input type="checkbox" name="is_active" value="true" x-model="editClient.is_active" class="w-4 h-4 text-emerald-600 rounded border-slate-300">
+                        <span>Active Client Operator</span>
+                    </label>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Delete Client Modal -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Deactivate Client Operator?</h3>
+                    <p class="text-[11px] text-slate-500">Soft deactivation preserves contracts and past invoice records.</p>
+                </div>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+                <p class="text-slate-600">
+                    Are you sure you want to deactivate <strong class="text-oil-800" x-text="deleteClient.label"></strong>?
+                </p>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                    If this operator has active contracts or unliquidated invoices, the system safely preserves existing links.
+                </div>
+            </div>
+            <form method="post" :action="'/operations/clients/' + deleteClient.id + '/delete/'" class="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+                {% csrf_token %}
+                <button type="button" @click="deleteModalOpen = false"
+                        class="px-4 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                    Cancel
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 text-xs font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                    Confirm Deactivation
+                </button>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

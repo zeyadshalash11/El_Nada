@@ -1,0 +1,296 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-[#EFF0F2]">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In | Al Nada Oil Services Free Zone</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        oil: {
+                            50: '#F4F7F9',
+                            100: '#E6EDF2',
+                            200: '#C8D9E3',
+                            300: '#9BBFD2',
+                            400: '#649EBE',
+                            500: '#2E88C0',   /* Al Nada Cyan Accent */
+                            600: '#226D9C',
+                            700: '#1E567B',
+                            800: '#253D4A',   /* Canonical Al Nada Petrol Navy */
+                            900: '#1B2C36',   /* Deep Dark Slate */
+                            950: '#111D24',
+                        },
+                        oilred: {
+                            50: '#FEF2F2',
+                            100: '#FEE2E2',
+                            200: '#FECACA',
+                            500: '#EF4444',
+                            600: '#CC3333',   /* Canonical Al Nada Crimson Red */
+                            700: '#AA0000',
+                            800: '#880000',
+                        },
+                        oilgold: {
+                            400: '#FDD948',
+                            500: '#FDCE16',   /* Al Nada Energy Gold */
+                            600: '#E0B50D',
+                        }
+                    },
+                    spacing: {
+                        68: '17rem',
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Plus Jakarta Sans & Raleway -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Raleway:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Al Nada Custom Design System & CSS Variables -->
+    <link rel="stylesheet" href="{% static 'css/custom_admin.css' %}">
+
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="min-h-screen bg-[#EFF0F2] text-slate-900 flex items-center justify-center p-0 sm:p-4 md:p-6 antialiased"
+      x-data="{ showPassword: false }">
+
+    <!-- Main Responsive Container -->
+    <div class="w-full min-h-screen sm:min-h-0 md:h-auto max-w-6xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden grid grid-cols-1 lg:grid-cols-12 sm:my-4">
+
+        <!-- Left Column: Visual Oilfield Brand Hero (Desktop & Tablet) -->
+        <div class="hidden lg:flex lg:col-span-6 relative flex-col justify-between p-10 text-white overflow-hidden bg-oil-950">
+            <!-- Background Image with Petrol Overlay -->
+            <div class="absolute inset-0 z-0">
+                <img src="{% static 'images/slider3.jpg' %}" alt="Al Nada Oil Offshore Operations Vessel"
+                     class="w-full h-full object-cover object-center scale-105 filter brightness-95">
+                <div class="absolute inset-0 bg-gradient-to-t from-oil-950 via-oil-900/75 to-oil-800/80 mix-blend-multiply"></div>
+                <div class="absolute inset-0 bg-oil-800/25"></div>
+            </div>
+
+            <!-- Top Hero Badge -->
+            <div class="relative z-10 flex items-center justify-between">
+                <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold tracking-wide">
+                    <span class="w-2 h-2 rounded-full bg-oilgold-500 animate-ping"></span>
+                    <span class="w-2 h-2 rounded-full bg-oilgold-500 -ml-3.5"></span>
+                    <span class="text-white">Al Nada Oil Services Free Zone</span>
+                </div>
+                <span class="text-xs text-slate-300 font-mono">EST. 2001 • CAIRO</span>
+            </div>
+
+            <!-- Middle Value Proposition -->
+            <div class="relative z-10 my-auto py-8">
+                <div class="h-16 w-auto inline-block p-2 bg-white rounded-2xl shadow-lg border border-white/30 mb-6">
+                    <img src="{% static 'images/alnada-logo.png' %}" alt="Al Nada Oil Logo" class="h-full w-auto object-contain">
+                </div>
+
+                <h1 class="text-3xl font-extrabold tracking-tight text-white leading-tight">
+                    Integrated Oil & Gas <br>
+                    <span class="text-oilred-500">Field Services</span> & Supply Chain
+                </h1>
+
+                <p class="mt-4 text-xs sm:text-sm text-slate-200 leading-relaxed max-w-md">
+                    Leading Egyptian enterprise providing comprehensive upstream and midstream operations, heavy equipment mobilization, drilling tool rentals, and international product representation.
+                </p>
+
+                <!-- 4 Operational Pillars Grid -->
+                <div class="mt-6 grid grid-cols-2 gap-3 text-xs">
+                    <div class="p-2.5 rounded-xl bg-white/10 backdrop-blur-sm border border-white/10 flex items-center gap-2.5">
+                        <i data-lucide="wrench" class="w-4 h-4 text-oilgold-400 shrink-0"></i>
+                        <span class="font-medium text-slate-100">Drilling Tools & Rentals</span>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-white/10 backdrop-blur-sm border border-white/10 flex items-center gap-2.5">
+                        <i data-lucide="truck" class="w-4 h-4 text-oil-400 shrink-0"></i>
+                        <span class="font-medium text-slate-100">Logistics & Heavy Fleet</span>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-white/10 backdrop-blur-sm border border-white/10 flex items-center gap-2.5">
+                        <i data-lucide="layers" class="w-4 h-4 text-oilred-500 shrink-0"></i>
+                        <span class="font-medium text-slate-100">Wellhead & Flow Equipment</span>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-white/10 backdrop-blur-sm border border-white/10 flex items-center gap-2.5">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                        <span class="font-medium text-slate-100">Utmost HSE Standards</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Contact Snapshot -->
+            <div class="relative z-10 pt-4 border-t border-white/15 flex items-center justify-between text-xs text-slate-300">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                    <span>118 St., No. 27, New Maadi, Cairo</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <i data-lucide="phone" class="w-3.5 h-3.5 text-oil-400"></i>
+                    <span>+2 02 27038552</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Interactive Login Form -->
+        <div class="lg:col-span-6 flex flex-col justify-between p-6 sm:p-10 lg:p-12 bg-white">
+
+            <!-- Mobile-only Brand Header -->
+            <div class="lg:hidden flex items-center justify-between pb-6 mb-4 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <img src="{% static 'images/alnada-logo.png' %}" alt="Al Nada Oil" class="h-9 w-auto object-contain">
+                    <div>
+                        <div class="font-bold text-sm text-oil-800">Al Nada Oil Services</div>
+                        <div class="text-[10px] text-oilred-600 font-semibold uppercase">Free Zone Cairo</div>
+                    </div>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">Africa/Cairo</span>
+            </div>
+
+            <!-- Form Container -->
+            <div class="my-auto max-w-md w-full mx-auto">
+                <div class="mb-8">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-oilred-50 text-oilred-600 border border-oilred-200">
+                            Corporate Portal
+                        </span>
+                        <span class="text-xs text-slate-400 font-medium">Enterprise Suite</span>
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-oil-800">
+                        Sign in to your account
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1.5 font-medium">
+                        Al Nada Oil Services ERP • Business Management Suite
+                    </p>
+                </div>
+
+                <!-- Error Feedback -->
+                {% if form.errors %}
+                <div class="mb-6 p-4 rounded-2xl bg-oilred-50 border border-oilred-200 text-xs text-oilred-700 flex items-start gap-3 shadow-xs">
+                    <i data-lucide="alert-octagon" class="w-5 h-5 text-oilred-600 shrink-0 mt-0.5"></i>
+                    <div>
+                        <span class="font-bold text-sm block mb-0.5 text-oilred-800">Authentication Failed</span>
+                        Invalid username or corporate password. Please verify your credentials and try again.
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Login Form -->
+                <form method="POST" action="{% url 'accounts:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}" class="space-y-4">
+                    {% csrf_token %}
+                    {% if next %}
+                    <input type="hidden" name="next" value="{{ next }}">
+                    {% endif %}
+
+                    <!-- Username Field -->
+                    <div>
+                        <label for="id_username" class="block text-xs font-bold text-oil-800 mb-1.5 uppercase tracking-wide">
+                            Corporate Username
+                        </label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="user" class="w-4 h-4"></i>
+                            </div>
+                            <input type="text" name="username" id="id_username" required autofocus
+                                value="{{ form.username.value|default:'' }}"
+                                class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm placeholder-slate-400 focus:outline-none focus:border-oil-800 focus:ring-2 focus:ring-oil-800/15 transition-all shadow-2xs font-medium"
+                                placeholder="Enter your authorized username">
+                        </div>
+                    </div>
+
+                    <!-- Password Field with Show/Hide Toggle -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="id_password" class="block text-xs font-bold text-oil-800 uppercase tracking-wide">
+                                Account Password
+                            </label>
+                            <span class="text-[11px] text-oil-500 hover:text-oilred-600 cursor-pointer">Confidential Access</span>
+                        </div>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="lock" class="w-4 h-4"></i>
+                            </div>
+                            <input :type="showPassword ? 'text' : 'password'" name="password" id="id_password" required
+                                class="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm placeholder-slate-400 focus:outline-none focus:border-oil-800 focus:ring-2 focus:ring-oil-800/15 transition-all shadow-2xs font-medium"
+                                placeholder="••••••••••••">
+                            <button type="button" @click="showPassword = !showPassword"
+                                    class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
+                                    title="Toggle password visibility">
+                                <span x-show="!showPassword" class="flex items-center">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </span>
+                                <span x-show="showPassword" x-cloak class="flex items-center">
+                                    <i data-lucide="eye-off" class="w-4 h-4"></i>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Remember Device & Timezone -->
+                    <div class="flex items-center justify-between pt-1 text-xs">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-600 select-none">
+                            <input type="checkbox" class="w-4 h-4 rounded border-slate-300 text-oil-800 focus:ring-oil-800">
+                            <span>Remember this terminal</span>
+                        </label>
+                        <span class="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Cairo HQ (UTC+2)
+                        </span>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <div class="pt-3">
+                        <button type="submit"
+                            class="w-full py-3.5 px-5 rounded-xl bg-oil-800 hover:bg-oil-900 active:bg-oil-950 text-white font-bold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 group">
+                            <span>Sign In to Nada ERP</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 text-oilgold-400 group-hover:translate-x-1 transition-transform"></i>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Pre-Configured Access Helper Box -->
+                <div class="mt-6 p-3.5 rounded-xl bg-oil-50/70 border border-oil-200 flex items-center justify-between text-xs">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-oil-700 block">Default System Access</span>
+                        <code class="text-oil-900 font-mono font-semibold">admin / admin123</code>
+                    </div>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-white text-oil-800 border border-oil-200">
+                        Admin Role
+                    </span>
+                </div>
+            </div>
+
+            <!-- Card Bottom Footer -->
+            <div class="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-2">
+                <div>
+                    &copy; 2026 Al Nada Oil Services Free Zone.
+                </div>
+                <div class="flex items-center gap-3">
+                    <a href="mailto:Sales@alnadaoil.com" class="hover:text-oilred-600 font-medium">Sales@alnadaoil.com</a>
+                    <span>•</span>
+                    <a href="https://alnada-oil.com/" target="_blank" class="hover:text-oil-800 font-medium">alnada-oil.com</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>

@@ -1,0 +1,714 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Record Stock Movement | Al Nada Oil Services{% endblock %}
+
+{% block extra_head %}
+<!-- Flatpickr Calendar Grid & Time Picker CDN -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<style>
+    /* Al Nada Themed Flatpickr Custom Styling */
+    .flatpickr-calendar {
+        border-radius: 1rem !important;
+        border: 1px solid #E2E8F0 !important;
+        box-shadow: 0 10px 25px -5px rgba(37, 61, 74, 0.1), 0 8px 10px -6px rgba(37, 61, 74, 0.05) !important;
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
+        background: #FFFFFF !important;
+    }
+    .flatpickr-months {
+        background: #253D4A !important;
+        border-top-left-radius: 1rem !important;
+        border-top-right-radius: 1rem !important;
+        padding: 6px 0 !important;
+    }
+    .flatpickr-month {
+        color: #FFFFFF !important;
+        fill: #FFFFFF !important;
+    }
+    .flatpickr-current-month .cur-month {
+        font-weight: 700 !important;
+        color: #FFFFFF !important;
+    }
+    .flatpickr-current-month input.cur-year {
+        font-weight: 700 !important;
+        color: #FDCE16 !important;
+    }
+    .flatpickr-months .flatpickr-prev-month, .flatpickr-months .flatpickr-next-month {
+        color: #FFFFFF !important;
+        fill: #FFFFFF !important;
+    }
+    .flatpickr-weekdays {
+        background: #F4F7F9 !important;
+        border-bottom: 1px solid #E2E8F0 !important;
+    }
+    span.flatpickr-weekday {
+        color: #253D4A !important;
+        font-weight: 700 !important;
+        font-size: 11px !important;
+    }
+    .flatpickr-day {
+        border-radius: 0.5rem !important;
+        font-weight: 600 !important;
+        color: #1E293B !important;
+    }
+    .flatpickr-day:hover {
+        background: #E6EDF2 !important;
+    }
+    .flatpickr-day.today {
+        border-color: #CC3333 !important;
+        color: #CC3333 !important;
+    }
+    .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange {
+        background: #253D4A !important;
+        color: #FFFFFF !important;
+        border-color: #253D4A !important;
+    }
+    .flatpickr-time {
+        border-top: 1px solid #E2E8F0 !important;
+        background: #F8FAFC !important;
+        border-bottom-left-radius: 1rem !important;
+        border-bottom-right-radius: 1rem !important;
+    }
+    .flatpickr-time input {
+        font-weight: 700 !important;
+        color: #253D4A !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6"
+     x-data="{
+         movementType: '{{ form_data.movement_type|default:'STOCK_IN' }}',
+         sourceBranch: '{{ form_data.source_branch|default:'' }}',
+         destinationBranch: '{{ form_data.destination_branch|default:'' }}',
+         itemsMeta: {{ items_meta_json|safe }},
+         items: {{ initial_items_json|safe }},
+
+         addItem() {
+             this.items.push({ item_id: '', quantity: '', notes: '', uom: '', code: '', name: '' });
+             this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+         },
+         removeItem(index) {
+             if (this.items.length > 1) {
+                 this.items.splice(index, 1);
+             }
+         },
+         onItemSelect(index, event) {
+             const itmId = event.target.value;
+             const meta = this.itemsMeta.find(m => String(m.id) === String(itmId));
+             if (meta) {
+                 this.items[index].uom = meta.uom;
+                 this.items[index].code = meta.code;
+                 this.items[index].name = meta.name;
+             } else {
+                 this.items[index].uom = '';
+                 this.items[index].code = '';
+                 this.items[index].name = '';
+             }
+         },
+         getAvailableStock(itemId, branchId) {
+             if (!itemId || !branchId) return null;
+             const meta = this.itemsMeta.find(m => String(m.id) === String(itemId));
+             if (!meta || !meta.stocks) return 0;
+             return meta.stocks[String(branchId)] !== undefined ? meta.stocks[String(branchId)] : 0;
+         },
+         getTotalQuantity() {
+             return this.items.reduce((acc, row) => acc + (parseFloat(row.quantity) || 0), 0);
+         },
+         init() {
+             // Sync any initial items metadata
+             this.items.forEach((row, idx) => {
+                 if (row.item_id) {
+                     const meta = this.itemsMeta.find(m => String(m.id) === String(row.item_id));
+                     if (meta) {
+                         row.uom = meta.uom;
+                         row.code = meta.code;
+                         row.name = meta.name;
+                     }
+                 }
+             });
+         }
+     }">
+
+    <!-- Header Card -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5">
+                    <a href="{% if selected_item %}{% url 'inventory_supplies:item_detail' selected_item.pk %}{% else %}{% url 'inventory_supplies:item_list' %}{% endif %}"
+                       class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Back to {% if selected_item %}{{ selected_item.item_code }}{% else %}Inventory{% endif %}
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Active Yard: {{ active_branch.name|default:"Cairo Free Zone Hub" }}
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Record Stock Movement / Yard Transfer
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Post single or multi-item audited receipts (Stock In), field rig dispatches (Stock Out), inter-yard transfers, or audit reconciliations.
+                </p>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200 shadow-2xs">
+                    <i data-lucide="layers" class="w-4 h-4 text-oil-600"></i>
+                    <span>Multi-Item Batch Enabled</span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Movement Form Card -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <form method="post" class="space-y-6">
+            {% csrf_token %}
+
+            {% if errors %}
+            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-oilred-700 text-xs space-y-1.5 shadow-xs">
+                <div class="font-bold flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-oilred-600"></i>
+                    <span>Please correct the following errors before submitting:</span>
+                </div>
+                <ul class="list-disc list-inside pl-4 space-y-0.5">
+                    {% for err in errors %}
+                    <li>{{ err }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+
+            <!-- Transaction Header Grid (Movement Type & Reference) -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
+                <!-- Movement Type Selection -->
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Movement Type <span class="text-oilred-600">*</span>
+                    </label>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {% for choice in movement_types %}
+                        <button type="button"
+                                @click="movementType = '{{ choice.0 }}'"
+                                :class="movementType === '{{ choice.0 }}'
+                                    ? 'bg-oil-800 text-white font-bold border-oil-800 shadow-xs'
+                                    : 'bg-white text-slate-700 font-semibold border-slate-200 hover:bg-slate-100'"
+                                class="px-3 py-2 text-xs rounded-xl border text-center transition-all flex items-center justify-center gap-1.5">
+                            {% if choice.0 == 'STOCK_IN' %}
+                            <i data-lucide="arrow-down-left" class="w-3.5 h-3.5 text-emerald-400"></i>
+                            {% elif choice.0 == 'STOCK_OUT' %}
+                            <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-oilred-400"></i>
+                            {% elif choice.0 == 'TRANSFER' %}
+                            <i data-lucide="repeat" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                            {% else %}
+                            <i data-lucide="sliders" class="w-3.5 h-3.5 text-oil-400"></i>
+                            {% endif %}
+                            <span>{{ choice.1|truncatewords:2 }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                    <input type="hidden" name="movement_type" :value="movementType">
+
+                    <div class="mt-2 text-[11px] text-slate-500">
+                        <span x-show="movementType === 'STOCK_IN'">📥 <strong>Stock In</strong>: Restock from vendor, purchase order, or Free Zone port shipment clearance.</span>
+                        <span x-show="movementType === 'STOCK_OUT'">📤 <strong>Stock Out</strong>: Issuance to drilling rig (GUPCO, Petrobel, Agiba) or field project dispatch.</span>
+                        <span x-show="movementType === 'TRANSFER'">🔄 <strong>Yard Transfer</strong>: Physical relocation between Cairo HQ Warehouse and Cairo Free Zone Yard.</span>
+                        <span x-show="movementType === 'ADJUSTMENT'">⚙️ <strong>Adjustment</strong>: Periodic physical audit count reconciliation.</span>
+                    </div>
+                </div>
+
+                <!-- Reference Number -->
+                <div>
+                    <label for="reference_number" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Reference Number (PO / Ticket / Permit)
+                    </label>
+                    <input type="text"
+                           name="reference_number" id="reference_number"
+                           value="{{ form_data.reference_number|default:'' }}"
+                           placeholder="e.g. PO-2026-081, MOB-2026-082"
+                           class="w-full px-3.5 py-2 text-xs font-mono font-semibold text-slate-800 border border-slate-200 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-oil-500/20 focus:border-oil-500">
+                    <p class="text-[10px] text-slate-400 mt-1">Cross-reference to contract, PO, or manifest.</p>
+                </div>
+            </div>
+
+            <!-- Yard Selection (Source & Destination) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Source Yard -->
+                <div x-show="movementType === 'STOCK_OUT' || movementType === 'TRANSFER' || movementType === 'ADJUSTMENT'">
+                    <label for="source_branch" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Source Yard / Warehouse
+                        <span x-show="movementType === 'STOCK_OUT' || movementType === 'TRANSFER'" class="text-oilred-600">*</span>
+                    </label>
+                    <select name="source_branch" id="source_branch"
+                            x-model="sourceBranch"
+                            class="w-full px-3.5 py-2.5 text-xs text-slate-800 border border-slate-200 bg-slate-50/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-oil-500/20 focus:border-oil-500 font-semibold">
+                        <option value="">— Select Source Yard —</option>
+                        {% for b in branches %}
+                        <option value="{{ b.id }}" {% if form_data.source_branch|stringformat:'s' == b.id|stringformat:'s' %}selected{% endif %}>
+                            {{ b.name }} ({{ b.code }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- Destination Yard -->
+                <div x-show="movementType === 'STOCK_IN' || movementType === 'TRANSFER' || movementType === 'ADJUSTMENT'">
+                    <label for="destination_branch" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Destination Yard / Warehouse
+                        <span x-show="movementType === 'STOCK_IN' || movementType === 'TRANSFER'" class="text-oilred-600">*</span>
+                    </label>
+                    <select name="destination_branch" id="destination_branch"
+                            x-model="destinationBranch"
+                            class="w-full px-3.5 py-2.5 text-xs text-slate-800 border border-slate-200 bg-slate-50/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-oil-500/20 focus:border-oil-500 font-semibold">
+                        <option value="">— Select Destination Yard —</option>
+                        {% for b in branches %}
+                        <option value="{{ b.id }}" {% if form_data.destination_branch|stringformat:'s' == b.id|stringformat:'s' %}selected{% endif %}>
+                            {{ b.name }} ({{ b.code }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <!-- Dynamic Multi-Item Line Items Section -->
+            <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-2xs">
+                <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-oil-800 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                            <i data-lucide="package" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                        </span>
+                        <div>
+                            <h2 class="text-xs font-extrabold uppercase tracking-wider text-oil-800">
+                                Dispatched / Received Inventory Items
+                            </h2>
+                            <p class="text-[10px] text-slate-400">Add 1 or more items to submit together in a single audited batch</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-xs font-bold text-oil-700 bg-oil-50 px-2.5 py-1 rounded-lg border border-oil-200">
+                            <span x-text="items.length"></span> Item<span x-show="items.length > 1">s</span> Listed
+                        </span>
+                        <button type="button"
+                                @click="addItem()"
+                                class="px-3 py-1.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-xs flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+                            <span>+ Add Item</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Line Items Table -->
+                <div class="p-4 space-y-3">
+                    <template x-for="(row, index) in items" :key="index">
+                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/40 hover:bg-slate-50 transition-colors flex flex-col md:flex-row md:items-center gap-3">
+                            <!-- Row Number -->
+                            <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                                <span x-text="index + 1"></span>
+                            </div>
+
+                            <!-- Item Selector Dropdown -->
+                            <div class="flex-1 min-w-[220px]">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                                    Inventory Item / SKU <span class="text-oilred-600">*</span>
+                                </label>
+                                <select name="item_id[]"
+                                        x-model="row.item_id"
+                                        @change="onItemSelect(index, $event)"
+                                        class="w-full px-3 py-2 text-xs font-semibold text-slate-800 border border-slate-200 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-oil-500/20 focus:border-oil-500">
+                                    <option value="">— Select Catalog Item —</option>
+                                    {% for itm in inventory_items %}
+                                    <option value="{{ itm.id }}"
+                                            data-uom="{{ itm.get_unit_of_measure_display }}"
+                                            data-code="{{ itm.item_code }}"
+                                            data-name="{{ itm.name }}"
+                                            {% if selected_item and selected_item.id == itm.id %}selected{% endif %}>
+                                        {{ itm.item_code }} — {{ itm.name }} ({{ itm.get_unit_of_measure_display }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <!-- Real-time Source Yard Stock Indicator -->
+                            <div class="w-36 shrink-0" x-show="movementType === 'STOCK_OUT' || movementType === 'TRANSFER'">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                                    Source Yard Stock
+                                </label>
+                                <div class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-mono">
+                                    <template x-if="sourceBranch && row.item_id">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-bold text-oil-800" x-text="getAvailableStock(row.item_id, sourceBranch)"></span>
+                                            <span class="text-[10px] text-slate-400" x-text="row.uom || 'units'"></span>
+                                        </div>
+                                    </template>
+                                    <template x-if="!sourceBranch || !row.item_id">
+                                        <span class="text-slate-400 text-[11px]">Select yard & SKU</span>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Quantity Input -->
+                            <div class="w-32 shrink-0">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                                    Quantity <span class="text-oilred-600">*</span>
+                                </label>
+                                <div class="relative">
+                                    <input type="number" step="0.01" min="0.01"
+                                           name="quantity[]"
+                                           x-model="row.quantity"
+                                           placeholder="e.g. 5.00"
+                                           class="w-full px-3 py-2 text-xs font-mono font-bold text-slate-800 border border-slate-200 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-oil-500/20 focus:border-oil-500">
+                                </div>
+                            </div>
+
+                            <!-- Row Notes / Remarks -->
+                            <div class="flex-1 min-w-[160px]">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                                    Line Remarks (Bay / Pallet / Notes)
+                                </label>
+                                <input type="text"
+                                       name="row_notes[]"
+                                       x-model="row.notes"
+                                       placeholder="e.g. Bay 4, Box 2"
+                                       class="w-full px-3 py-2 text-xs text-slate-800 border border-slate-200 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-oil-500/20 focus:border-oil-500">
+                            </div>
+
+                            <!-- Delete Row Button -->
+                            <div class="pt-5 shrink-0">
+                                <button type="button"
+                                        @click="removeItem(index)"
+                                        :disabled="items.length <= 1"
+                                        :class="items.length <= 1 ? 'opacity-30 cursor-not-allowed text-slate-400' : 'text-slate-400 hover:text-oilred-600 hover:bg-rose-50 border border-slate-200'"
+                                        class="p-2 rounded-xl transition-colors"
+                                        title="Remove item line">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Batch Summary Footer -->
+                <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-600">
+                    <div class="flex items-center gap-3">
+                        <span>Total Items: <strong class="text-oil-800" x-text="items.length"></strong></span>
+                        <span class="text-slate-300">•</span>
+                        <span>Total Units: <strong class="text-oil-800 font-mono" x-text="getTotalQuantity().toFixed(2)"></strong></span>
+                    </div>
+                    <button type="button"
+                            @click="addItem()"
+                            class="text-xs font-bold text-oil-600 hover:text-oilred-600 flex items-center gap-1">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Add Another Item</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Calendar Grid Date & Time Picker Section (Day Grid + Time Grid) -->
+            <div class="border border-slate-200 rounded-2xl p-5 bg-white shadow-2xs">
+                <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-oil-50 border border-oil-200 text-oil-800 flex items-center justify-center font-bold text-xs">
+                            <i data-lucide="calendar" class="w-3.5 h-3.5 text-oil-600"></i>
+                        </span>
+                        <div>
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-oil-800">
+                                Movement Date & Time (Interactive Grid) <span class="text-oilred-600">*</span>
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Click a day on the calendar grid, and click a time slot on the time grid</p>
+                        </div>
+                    </div>
+
+                    <!-- Selected Timestamp Display -->
+                    <div class="px-3 py-1.5 rounded-xl bg-oil-50 border border-oil-200 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span class="text-xs font-extrabold font-mono text-oil-800" id="selected-date-display">
+                            {{ form_data.movement_date|default:'Now' }}
+                        </span>
+                        <span class="text-[10px] text-slate-400 font-mono hidden sm:inline">(UTC+2)</span>
+                    </div>
+                </div>
+
+                <!-- Hidden Input Sent to Django Backend -->
+                <input type="hidden" name="movement_date" id="movement_date" value="{{ form_data.movement_date|default:'' }}">
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <!-- 1. Calendar Day Grid (Flatpickr Inline Month Grid) -->
+                    <div class="lg:col-span-6 flex flex-col items-center sm:items-start">
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5 self-start">
+                            <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-oil-600"></i>
+                            <span>1. Select Day (Calendar Grid)</span>
+                        </label>
+                        <div id="calendar-grid-container" class="border border-slate-200 rounded-2xl p-1 bg-slate-50/50 shadow-2xs w-full max-w-[340px]">
+                            <input type="text" id="flatpickr-inline" class="hidden">
+                        </div>
+                    </div>
+
+                    <!-- 2. Interactive Time Grid (Hours & Minutes Clickable Grid) -->
+                    <div class="lg:col-span-6 space-y-3.5">
+                        <div class="flex items-center justify-between">
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                                <i data-lucide="clock" class="w-3.5 h-3.5 text-oil-600"></i>
+                                <span>2. Select Time (Click Time Grid)</span>
+                            </label>
+                            <button type="button" onclick="setTimeNow()"
+                                    class="text-[11px] font-bold text-oil-600 hover:text-oilred-600 flex items-center gap-1">
+                                <i data-lucide="zap" class="w-3 h-3 text-oilgold-500"></i>
+                                <span>Now</span>
+                            </button>
+                        </div>
+
+                        <!-- 24-Hour Grid -->
+                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
+                            <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                <span>Operational Hours (24h Grid)</span>
+                                <span class="text-oil-700 font-mono" id="current-hour-label">Hour: 08</span>
+                            </div>
+                            <!-- 24 Clickable Hours (6 columns x 4 rows) -->
+                            <div class="grid grid-cols-6 gap-1 text-center font-mono text-xs" id="hours-grid">
+                                {% for h in "00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"|make_list %}
+                                <!-- Jinja/Django dummy loop placeholder; rendered via JS loop below -->
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <!-- Minute Grid -->
+                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
+                            <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                <span>Minute Granularity (Grid)</span>
+                                <span class="text-oil-700 font-mono" id="current-minute-label">Min: 00</span>
+                            </div>
+                            <div class="grid grid-cols-4 gap-1.5 text-center font-mono text-xs" id="minutes-grid">
+                                <button type="button" data-minute="00" onclick="selectMinute('00')"
+                                        class="min-btn py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold transition-all">
+                                    :00
+                                </button>
+                                <button type="button" data-minute="15" onclick="selectMinute('15')"
+                                        class="min-btn py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold transition-all">
+                                    :15
+                                </button>
+                                <button type="button" data-minute="30" onclick="selectMinute('30')"
+                                        class="min-btn py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold transition-all">
+                                    :30
+                                </button>
+                                <button type="button" data-minute="45" onclick="selectMinute('45')"
+                                        class="min-btn py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold transition-all">
+                                    :45
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Quick Shift Presets -->
+                        <div class="flex items-center gap-1.5 flex-wrap text-xs">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Shifts:</span>
+                            <button type="button" onclick="selectShift('08', '00')"
+                                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors flex items-center gap-1">
+                                <span>🌅 08:00</span>
+                                <span class="text-[9px] text-slate-400">Day</span>
+                            </button>
+                            <button type="button" onclick="selectShift('12', '00')"
+                                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors flex items-center gap-1">
+                                <span>☀️ 12:00</span>
+                                <span class="text-[9px] text-slate-400">Noon</span>
+                            </button>
+                            <button type="button" onclick="selectShift('16', '00')"
+                                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors flex items-center gap-1">
+                                <span>🌇 16:00</span>
+                                <span class="text-[9px] text-slate-400">Aft</span>
+                            </button>
+                            <button type="button" onclick="selectShift('20', '00')"
+                                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors flex items-center gap-1">
+                                <span>🌙 20:00</span>
+                                <span class="text-[9px] text-slate-400">Night</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Transaction Remarks / Notes -->
+            <div>
+                <label for="notes" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Batch Remarks & Operational Notes
+                </label>
+                <textarea name="notes" id="notes" rows="3"
+                          placeholder="e.g. Received via Alexandria Port Customs clearance under Law 72; staged in Yard Bay 4"
+                          class="w-full px-3.5 py-2.5 text-xs text-slate-800 border border-slate-200 bg-slate-50/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-oil-500/20 focus:border-oil-500">{{ form_data.notes|default:'' }}</textarea>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+                <a href="{% if selected_item %}{% url 'inventory_supplies:item_detail' selected_item.pk %}{% else %}{% url 'inventory_supplies:item_list' %}{% endif %}"
+                   class="px-4 py-2.5 text-xs font-semibold text-slate-600 hover:text-oil-800 hover:bg-slate-100 rounded-xl transition-colors">
+                    Cancel
+                </a>
+                <button type="submit"
+                        class="px-6 py-2.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-sm flex items-center gap-2">
+                    <i data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
+                    <span>Confirm & Post Movement</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let fpInstance = null;
+    let selectedDatePart = '';
+    let selectedHour = '08';
+    let selectedMinute = '00';
+
+    // Build the 24-hour grid buttons
+    function buildHoursGrid() {
+        const container = document.getElementById('hours-grid');
+        if (!container) return;
+        container.innerHTML = '';
+        for (let i = 0; i < 24; i++) {
+            const hStr = String(i).padStart(2, '0');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'hour-btn py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold transition-all text-xs';
+            btn.textContent = hStr + ':00';
+            btn.dataset.hour = hStr;
+            btn.onclick = () => selectHour(hStr);
+            container.appendChild(btn);
+        }
+        highlightHour(selectedHour);
+    }
+
+    function highlightHour(hStr) {
+        document.querySelectorAll('.hour-btn').forEach(btn => {
+            if (btn.dataset.hour === hStr) {
+                btn.className = 'hour-btn py-1.5 rounded-lg border border-oil-800 bg-oil-800 text-white font-bold shadow-xs transition-all text-xs';
+            } else {
+                btn.className = 'hour-btn py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold transition-all text-xs';
+            }
+        });
+        const lbl = document.getElementById('current-hour-label');
+        if (lbl) lbl.textContent = 'Hour: ' + hStr + ':00';
+    }
+
+    function highlightMinute(mStr) {
+        document.querySelectorAll('.min-btn').forEach(btn => {
+            if (btn.dataset.minute === mStr) {
+                btn.className = 'min-btn py-1.5 rounded-lg border border-oil-800 bg-oil-800 text-white font-bold shadow-xs transition-all';
+            } else {
+                btn.className = 'min-btn py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold transition-all';
+            }
+        });
+        const lbl = document.getElementById('current-minute-label');
+        if (lbl) lbl.textContent = 'Min: :' + mStr;
+    }
+
+    function updateFullTimestamp() {
+        if (!selectedDatePart) {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            selectedDatePart = `${y}-${m}-${d}`;
+        }
+        const fullStr = `${selectedDatePart} ${selectedHour}:${selectedMinute}:00`;
+        document.getElementById('movement_date').value = fullStr;
+
+        // Friendly display format
+        try {
+            const dt = new Date(`${selectedDatePart}T${selectedHour}:${selectedMinute}:00`);
+            const options = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true };
+            document.getElementById('selected-date-display').textContent = dt.toLocaleDateString('en-US', options);
+        } catch (e) {
+            document.getElementById('selected-date-display').textContent = fullStr;
+        }
+
+        if (fpInstance) {
+            fpInstance.setDate(selectedDatePart, false);
+        }
+    }
+
+    function selectHour(hStr) {
+        selectedHour = hStr;
+        highlightHour(hStr);
+        updateFullTimestamp();
+    }
+
+    function selectMinute(mStr) {
+        selectedMinute = mStr;
+        highlightMinute(mStr);
+        updateFullTimestamp();
+    }
+
+    function selectShift(hStr, mStr) {
+        selectedHour = hStr;
+        selectedMinute = mStr;
+        highlightHour(hStr);
+        highlightMinute(mStr);
+        updateFullTimestamp();
+    }
+
+    function setTimeNow() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        selectedDatePart = `${y}-${m}-${d}`;
+        selectedHour = String(now.getHours()).padStart(2, '0');
+        const rawMin = now.getMinutes();
+        // Closest grid minute or exact
+        selectedMinute = String(rawMin).padStart(2, '0');
+        highlightHour(selectedHour);
+        highlightMinute(selectedMinute);
+        updateFullTimestamp();
+    }
+
+    function initCalendarAndGrid() {
+        buildHoursGrid();
+
+        const rawInitial = document.getElementById('movement_date').value;
+        const initialDate = rawInitial ? new Date(rawInitial.replace(' ', 'T')) : new Date();
+
+        if (rawInitial && rawInitial.includes(' ')) {
+            const parts = rawInitial.split(' ');
+            selectedDatePart = parts[0];
+            const timeParts = parts[1].split(':');
+            selectedHour = timeParts[0] || '08';
+            selectedMinute = timeParts[1] || '00';
+        } else {
+            const y = initialDate.getFullYear();
+            const m = String(initialDate.getMonth() + 1).padStart(2, '0');
+            const d = String(initialDate.getDate()).padStart(2, '0');
+            selectedDatePart = `${y}-${m}-${d}`;
+            selectedHour = String(initialDate.getHours()).padStart(2, '0');
+            selectedMinute = '00';
+        }
+
+        highlightHour(selectedHour);
+        highlightMinute(selectedMinute);
+
+        if (typeof flatpickr !== 'undefined') {
+            fpInstance = flatpickr("#flatpickr-inline", {
+                inline: true,
+                enableTime: false,
+                dateFormat: "Y-m-d",
+                defaultDate: initialDate,
+                onChange: function(selectedDates, dateStr, instance) {
+                    if (dateStr) {
+                        selectedDatePart = dateStr;
+                        updateFullTimestamp();
+                    }
+                }
+            });
+        }
+
+        updateFullTimestamp();
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        initCalendarAndGrid();
+    });
+</script>
+{% endblock %}

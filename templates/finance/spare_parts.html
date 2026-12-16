@@ -1,0 +1,1129 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Spare Parts Drop-Ship Supply (التوريد المباشر للمواقع) | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModalOpen: false,
+    editModalOpen: false,
+    deleteModalOpen: false,
+    loadingEdit: false,
+
+    // Add Drop-Ship Form State & Live Back-to-Back Pricing Calculator
+    addSupply: {
+        transaction_number: '',
+        supplier: '',
+        client: '',
+        project: '',
+        site: '',
+        inventory_item: '',
+        item_description: '',
+        quantity: '1.00',
+        unit_of_measure: 'PIECE',
+        supplier_unit_cost: '0.00',
+        supplier_total_cost: '0.00',
+        client_unit_price: '0.00',
+        client_total_price: '0.00',
+        supplier_po_reference: '',
+        client_delivery_ticket: '',
+        delivery_date: new Date().toISOString().split('T')[0],
+        status: 'ORDERED_WITH_SUPPLIER',
+        notes: '',
+        gross_profit: '0.00',
+        profit_margin: '0.0'
+    },
+
+    // Edit Drop-Ship Form State & Dynamic Hydration
+    editSupply: {
+        id: '',
+        transaction_number: '',
+        supplier: '',
+        client: '',
+        project: '',
+        site: '',
+        inventory_item: '',
+        item_description: '',
+        quantity: '1.00',
+        unit_of_measure: 'PIECE',
+        supplier_unit_cost: '0.00',
+        supplier_total_cost: '0.00',
+        client_unit_price: '0.00',
+        client_total_price: '0.00',
+        supplier_po_reference: '',
+        client_delivery_ticket: '',
+        delivery_date: '',
+        status: 'ORDERED_WITH_SUPPLIER',
+        notes: '',
+        gross_profit: '0.00',
+        profit_margin: '0.0',
+        is_billed: false
+    },
+
+    // Delete Drop-Ship State
+    deleteSupply: {
+        id: '',
+        transaction_number: '',
+        item_description: '',
+        status: '',
+        is_billed: false,
+        action: 'cancel'
+    },
+
+    // Reactive Computation for Add Modal
+    calculateAdd() {
+        const qty = parseFloat(this.addSupply.quantity) || 0;
+        const suppCost = parseFloat(this.addSupply.supplier_unit_cost) || 0;
+        const clientPrice = parseFloat(this.addSupply.client_unit_price) || 0;
+        const suppTot = (qty * suppCost).toFixed(2);
+        const clientTot = (qty * clientPrice).toFixed(2);
+        this.addSupply.supplier_total_cost = suppTot;
+        this.addSupply.client_total_price = clientTot;
+        const profit = parseFloat(clientTot) - parseFloat(suppTot);
+        this.addSupply.gross_profit = profit.toFixed(2);
+        this.addSupply.profit_margin = clientTot > 0 ? ((profit / clientTot) * 100).toFixed(1) : '0.0';
+    },
+
+    // Reactive Computation for Edit Modal
+    calculateEdit() {
+        const qty = parseFloat(this.editSupply.quantity) || 0;
+        const suppCost = parseFloat(this.editSupply.supplier_unit_cost) || 0;
+        const clientPrice = parseFloat(this.editSupply.client_unit_price) || 0;
+        const suppTot = (qty * suppCost).toFixed(2);
+        const clientTot = (qty * clientPrice).toFixed(2);
+        this.editSupply.supplier_total_cost = suppTot;
+        this.editSupply.client_total_price = clientTot;
+        const profit = parseFloat(clientTot) - parseFloat(suppTot);
+        this.editSupply.gross_profit = profit.toFixed(2);
+        this.editSupply.profit_margin = clientTot > 0 ? ((profit / clientTot) * 100).toFixed(1) : '0.0';
+    },
+
+    openAdd() {
+        this.addSupply = {
+            transaction_number: '',
+            supplier: '',
+            client: '',
+            project: '',
+            site: '',
+            inventory_item: '',
+            item_description: '',
+            quantity: '1.00',
+            unit_of_measure: 'PIECE',
+            supplier_unit_cost: '0.00',
+            supplier_total_cost: '0.00',
+            client_unit_price: '0.00',
+            client_total_price: '0.00',
+            supplier_po_reference: '',
+            client_delivery_ticket: '',
+            delivery_date: new Date().toISOString().split('T')[0],
+            status: 'ORDERED_WITH_SUPPLIER',
+            notes: '',
+            gross_profit: '0.00',
+            profit_margin: '0.0'
+        };
+        this.addModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openEdit(id, fallbackData) {
+        this.loadingEdit = true;
+        if (fallbackData) {
+            this.editSupply = Object.assign({}, fallbackData);
+            this.editSupply.is_billed = (fallbackData.status === 'BILLED_TO_CLIENT');
+        }
+        this.editSupply.id = id;
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+
+        fetch('/finance/spare-parts/' + id + '/edit/?format=json')
+            .then(res => res.json())
+            .then(data => {
+                this.editSupply = {
+                    id: data.id,
+                    transaction_number: data.transaction_number || '',
+                    supplier: data.supplier || '',
+                    client: data.client || '',
+                    project: data.project || '',
+                    site: data.site || '',
+                    inventory_item: data.inventory_item || '',
+                    item_description: data.item_description || '',
+                    quantity: data.quantity || '1.00',
+                    unit_of_measure: data.unit_of_measure || 'PIECE',
+                    supplier_unit_cost: data.supplier_unit_cost || '0.00',
+                    supplier_total_cost: data.supplier_total_cost || '0.00',
+                    client_unit_price: data.client_unit_price || '0.00',
+                    client_total_price: data.client_total_price || '0.00',
+                    supplier_po_reference: data.supplier_po_reference || '',
+                    client_delivery_ticket: data.client_delivery_ticket || '',
+                    delivery_date: data.delivery_date || '',
+                    status: data.status || 'ORDERED_WITH_SUPPLIER',
+                    notes: data.notes || '',
+                    gross_profit: data.gross_profit || '0.00',
+                    profit_margin: data.profit_margin || '0.0',
+                    is_billed: (data.status === 'BILLED_TO_CLIENT')
+                };
+                this.loadingEdit = false;
+                this.calculateEdit();
+                this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+            })
+            .catch(err => {
+                console.error('Failed to load drop-ship supply transaction:', err);
+                this.loadingEdit = false;
+            });
+    },
+
+    openDelete(id, txNumber, itemDesc, status) {
+        const billed = (status === 'BILLED_TO_CLIENT');
+        this.deleteSupply = {
+            id: id,
+            transaction_number: txNumber,
+            item_description: itemDesc || '',
+            status: status || 'ORDERED_WITH_SUPPLIER',
+            is_billed: billed,
+            action: 'cancel'
+        };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'finance:dashboard' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Finance Command
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                        <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                        Stream 6: Pass-Through Drop-Ship Supply (توريد مباشر بدون تخزين)
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800 flex items-center gap-2">
+                    <i data-lucide="package-check" class="w-6 h-6 text-oil-700"></i>
+                    <span>Spare Parts &amp; Equipment Drop-Ship</span>
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Direct vendor-to-rig fulfillment of downhole spares, tubulars, valves, and consumables without physical warehouse intake. Zero inventory footprint.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="openAdd()"
+                        class="px-4 py-2.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ New Drop-Ship Supply</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Stock Neutrality Callout Notice -->
+        <div class="mt-4 p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 flex items-start gap-3">
+            <div class="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>
+            </div>
+            <div class="text-xs text-blue-900">
+                <span class="font-extrabold text-blue-950 uppercase tracking-wider block">Direct Rig Drop-Ship Invariant Rule</span>
+                Drop-ship transactions are delivered directly from the procurement vendor to the destination rig or wellhead concession.
+                They <strong>never impact physical warehouse stock</strong> and <strong>never generate inventory stock movements</strong>.
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <!-- KPI 1: Total Supplies -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="package" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Supplies</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">
+                    {{ total_count }}
+                    <span class="text-xs font-semibold text-slate-400 font-sans">({{ delivered_count }} Delivered)</span>
+                </p>
+            </div>
+        </div>
+
+        <!-- KPI 2: Client Invoiced Revenue -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <i data-lucide="dollar-sign" class="w-5 h-5 text-blue-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Client Revenue</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">${{ total_client_billing|default:total_revenue|floatformat:2|intcomma }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 3: Supplier Procurement Cost -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-rose-50 text-oilred-700 flex items-center justify-center shrink-0">
+                <i data-lucide="receipt" class="w-5 h-5 text-oilred-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Supplier Cost</p>
+                <p class="text-lg font-extrabold text-oilred-700 font-mono">${{ total_supplier_cost|default:total_cost|floatformat:2|intcomma }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 4: Drop-Ship Margin % -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="trending-up" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Drop-Ship Margin %</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">
+                    ${{ total_profit|floatformat:2|intcomma }}
+                    <span class="text-xs font-semibold text-slate-500 font-sans">({{ avg_margin }}%)</span>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <!-- Filter Bar -->
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-4xl">
+                <!-- Search Query -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}"
+                           placeholder="Search transaction #, part description, PO #, delivery ticket, vendor, client..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+
+                <!-- Delivery Status Filter -->
+                <select name="status" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Delivery Statuses</option>
+                    <option value="DRAFT" {% if status_filter == 'DRAFT' %}selected{% endif %}>Draft Order</option>
+                    <option value="ORDERED_WITH_SUPPLIER" {% if status_filter == 'ORDERED_WITH_SUPPLIER' %}selected{% endif %}>Ordered with Supplier</option>
+                    <option value="IN_TRANSIT_DIRECT" {% if status_filter == 'IN_TRANSIT_DIRECT' %}selected{% endif %}>In Direct Transit</option>
+                    <option value="DELIVERED_TO_SITE" {% if status_filter == 'DELIVERED_TO_SITE' %}selected{% endif %}>Delivered &amp; Accepted</option>
+                    <option value="BILLED_TO_CLIENT" {% if status_filter == 'BILLED_TO_CLIENT' %}selected{% endif %}>Billed to Client (Locked)</option>
+                    <option value="CANCELLED" {% if status_filter == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+                </select>
+
+                <!-- Supplier Filter -->
+                <select name="supplier" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700 max-w-[170px]">
+                    <option value="">All Suppliers</option>
+                    {% for s in suppliers %}
+                    <option value="{{ s.pk }}" {% if selected_supplier == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <!-- Client Filter -->
+                <select name="client" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700 max-w-[170px]">
+                    <option value="">All Clients</option>
+                    {% for c in clients %}
+                    <option value="{{ c.pk }}" {% if selected_client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors cursor-pointer">
+                    Filter
+                </button>
+                {% if search_query or status_filter or selected_supplier or selected_client %}
+                <a href="{% url 'finance:spare_parts_list' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium whitespace-nowrap">
+                Showing <span class="font-bold text-oil-800">{{ supplies|length }}</span> drop-ship supply record{{ supplies|length|pluralize }}
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3.5">Transaction # &amp; Part</th>
+                        <th class="px-3 py-3.5">Supplier &amp; PO Ref</th>
+                        <th class="px-3 py-3.5">Client &amp; Destination</th>
+                        <th class="px-3 py-3.5 text-center">Qty &amp; UOM</th>
+                        <th class="px-3 py-3.5 text-right">Supplier Unit Cost</th>
+                        <th class="px-3 py-3.5 text-right">Client Unit Price</th>
+                        <th class="px-3 py-3.5 text-right">Total Billed</th>
+                        <th class="px-3 py-3.5 text-center">Margin %</th>
+                        <th class="px-3 py-3.5 text-center">Delivery Date</th>
+                        <th class="px-3 py-3.5 text-center">Status</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for s in supplies %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <!-- Transaction # & Item Description -->
+                        <td class="px-5 py-3">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-oil-800 font-mono">{{ s.transaction_number }}</span>
+                                {% if s.inventory_item %}
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600 font-mono" title="Catalog SKU">
+                                    {{ s.inventory_item.item_code }}
+                                </span>
+                                {% endif %}
+                            </div>
+                            <div class="text-slate-600 font-medium text-[11px] truncate max-w-[220px]" title="{{ s.item_description }}">
+                                {{ s.item_description }}
+                            </div>
+                        </td>
+
+                        <!-- Supplier & PO Reference -->
+                        <td class="px-3 py-3">
+                            <div class="font-semibold text-slate-800">{{ s.supplier.name }}</div>
+                            <div class="text-slate-400 text-[10px] font-mono">
+                                {% if s.supplier_po_reference %}PO: {{ s.supplier_po_reference }}{% else %}&mdash;{% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Client & Site / Delivery Ticket -->
+                        <td class="px-3 py-3">
+                            <div class="font-bold text-slate-900">{{ s.client.name }}</div>
+                            <div class="text-slate-500 text-[11px]">
+                                {{ s.site.name }}
+                                {% if s.client_delivery_ticket %}
+                                <span class="text-slate-400 font-mono text-[10px]">({{ s.client_delivery_ticket }})</span>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Qty & UOM -->
+                        <td class="px-3 py-3 text-center font-mono">
+                            <span class="font-bold text-slate-800">{{ s.quantity|floatformat:2 }}</span>
+                            <span class="text-[10px] text-slate-400 uppercase">{{ s.unit_of_measure }}</span>
+                        </td>
+
+                        <!-- Supplier Unit Cost -->
+                        <td class="px-3 py-3 text-right font-mono font-medium text-slate-600">
+                            ${{ s.supplier_unit_cost|floatformat:2|intcomma }}
+                            <div class="text-[10px] text-slate-400">Tot: ${{ s.supplier_total_cost|floatformat:2|intcomma }}</div>
+                        </td>
+
+                        <!-- Client Unit Price -->
+                        <td class="px-3 py-3 text-right font-mono font-medium text-oil-700">
+                            ${{ s.client_unit_price|floatformat:2|intcomma }}
+                        </td>
+
+                        <!-- Total Billed Price -->
+                        <td class="px-3 py-3 text-right font-mono font-bold text-oil-800">
+                            ${{ s.client_total_price|floatformat:2|intcomma }}
+                            <div class="text-[10px] {% if s.calculate_gross_profit >= 0 %}text-emerald-600{% else %}text-oilred-600{% endif %} font-mono">
+                                +${{ s.calculate_gross_profit|floatformat:2|intcomma }}
+                            </div>
+                        </td>
+
+                        <!-- Margin % Badge -->
+                        <td class="px-3 py-3 text-center">
+                            {% with margin=s.calculate_profit_margin %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border
+                                {% if margin >= 20 %}bg-emerald-50 text-emerald-800 border-emerald-200
+                                {% elif margin >= 10 %}bg-blue-50 text-blue-800 border-blue-200
+                                {% elif margin >= 0 %}bg-amber-50 text-amber-800 border-amber-200
+                                {% else %}bg-rose-50 text-oilred-700 border-rose-200{% endif %}">
+                                {{ margin }}%
+                            </span>
+                            {% endwith %}
+                        </td>
+
+                        <!-- Delivery Date -->
+                        <td class="px-3 py-3 text-center font-mono text-[11px] text-slate-600">
+                            {{ s.delivery_date|date:"Y-m-d" }}
+                        </td>
+
+                        <!-- Delivery Status Badge -->
+                        <td class="px-3 py-3 text-center">
+                            {% if s.status == 'BILLED_TO_CLIENT' %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200" title="Billed to client: record is locked">
+                                <i data-lucide="lock" class="w-3 h-3 text-purple-600"></i>
+                                Billed
+                            </span>
+                            {% elif s.status == 'DELIVERED_TO_SITE' %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                Delivered
+                            </span>
+                            {% elif s.status == 'IN_TRANSIT_DIRECT' %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200">
+                                <i data-lucide="truck" class="w-3 h-3 text-blue-600"></i>
+                                In Transit
+                            </span>
+                            {% elif s.status == 'ORDERED_WITH_SUPPLIER' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200">
+                                Ordered
+                            </span>
+                            {% elif s.status == 'DRAFT' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                Draft
+                            </span>
+                            {% elif s.status == 'CANCELLED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oilred-600 bg-rose-50 border border-rose-200">
+                                Cancelled
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Actions -->
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button"
+                                        @click="openEdit('{{ s.pk }}', {
+                                            id: '{{ s.pk }}',
+                                            transaction_number: '{{ s.transaction_number|escapejs }}',
+                                            supplier: '{{ s.supplier_id }}',
+                                            client: '{{ s.client_id }}',
+                                            project: '{{ s.project_id|default:'' }}',
+                                            site: '{{ s.site_id|default:'' }}',
+                                            inventory_item: '{{ s.inventory_item_id|default:'' }}',
+                                            item_description: '{{ s.item_description|escapejs }}',
+                                            quantity: '{{ s.quantity }}',
+                                            unit_of_measure: '{{ s.unit_of_measure|escapejs }}',
+                                            supplier_unit_cost: '{{ s.supplier_unit_cost }}',
+                                            supplier_total_cost: '{{ s.supplier_total_cost }}',
+                                            client_unit_price: '{{ s.client_unit_price }}',
+                                            client_total_price: '{{ s.client_total_price }}',
+                                            supplier_po_reference: '{{ s.supplier_po_reference|escapejs }}',
+                                            client_delivery_ticket: '{{ s.client_delivery_ticket|escapejs }}',
+                                            delivery_date: '{{ s.delivery_date|date:"Y-m-d" }}',
+                                            status: '{{ s.status }}',
+                                            notes: '{{ s.notes|escapejs }}',
+                                            gross_profit: '{{ s.calculate_gross_profit }}',
+                                            profit_margin: '{{ s.calculate_profit_margin }}'
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button"
+                                        @click="openDelete('{{ s.pk }}', '{{ s.transaction_number|escapejs }}', '{{ s.item_description|escapejs }}', '{{ s.status }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer
+                                            {% if s.status == 'BILLED_TO_CLIENT' %}
+                                            bg-slate-100 text-slate-400 hover:bg-slate-200
+                                            {% else %}
+                                            bg-rose-50 hover:bg-rose-100 text-oilred-700
+                                            {% endif %}">
+                                    {% if s.status == 'BILLED_TO_CLIENT' %}
+                                    <i data-lucide="lock" class="w-3 h-3 text-slate-400"></i>
+                                    <span>Locked</span>
+                                    {% else %}
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Delete</span>
+                                    {% endif %}
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="11" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="package-search" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No drop-ship supply transactions recorded</p>
+                                <p class="text-xs text-slate-400">Log pass-through direct supply of downhole tools, tubulars, valves, or spares delivered directly to rig sites.</p>
+                                <button type="button" @click="openAdd()" class="mt-2 px-3.5 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl hover:bg-oil-900 cursor-pointer">
+                                    + New Drop-Ship Supply
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 4. Pagination Controls -->
+        {% if is_paginated %}
+        <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+            <div class="text-slate-500">
+                Page <span class="font-bold text-oil-800">{{ page_obj.number }}</span> of <span class="font-bold text-oil-800">{{ paginator.num_pages }}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_supplier %}&supplier={{ selected_supplier }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg transition-colors">
+                    &larr; Previous
+                </a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_supplier %}&supplier={{ selected_supplier }}{% endif %}{% if selected_client %}&client={{ selected_client }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg transition-colors">
+                    Next &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 5. Add Drop-Ship Supply Modal -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-800 text-white flex items-center justify-center">
+                        <i data-lucide="package-plus" class="w-4 h-4 text-oilgold-400"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">New Drop-Ship Pass-Through Supply</h3>
+                        <p class="text-[11px] text-slate-400">Direct supplier procurement to client wellhead fulfillment</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{% url 'finance:spare_parts_create' %}" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <!-- Transaction # & Status -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Transaction Reference # <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="transaction_number" x-model="addSupply.transaction_number" required
+                               placeholder="e.g. PTS-2026-004"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Delivery Status <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="status" x-model="addSupply.status" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="ORDERED_WITH_SUPPLIER">Ordered with Supplier</option>
+                            <option value="IN_TRANSIT_DIRECT">In Direct Transit to Site</option>
+                            <option value="DELIVERED_TO_SITE">Delivered &amp; Accepted at Site</option>
+                            <option value="DRAFT">Draft Order</option>
+                            <option value="BILLED_TO_CLIENT">Billed to Client</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Supplier & Client -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Procurement Supplier <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="supplier" x-model="addSupply.supplier" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Vendor / Supplier...</option>
+                            {% for s in suppliers %}
+                            <option value="{{ s.pk }}">{{ s.code }} - {{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Receiving Client <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="client" x-model="addSupply.client" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Operator Client...</option>
+                            {% for c in clients %}
+                            <option value="{{ c.pk }}">{{ c.code }} - {{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Project & Destination Rig Site -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Destination Project <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="project" x-model="addSupply.project" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Active Project...</option>
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }} - {{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Destination Rig / Wellhead Site <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="site" x-model="addSupply.site" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Rig / Field Site...</option>
+                            {% for st in sites %}
+                            <option value="{{ st.pk }}">{{ st.code }} - {{ st.name }} ({{ st.get_region_display }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Item Description & Catalog SKU -->
+                <div class="space-y-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Item Description &amp; Technical Specification <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="item_description" x-model="addSupply.item_description" required
+                               placeholder='e.g. 5-1/2" Casing Float Collar & Guide Shoe Assembly, API 5CT Grade P-110'
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <label class="block font-bold text-slate-600 uppercase tracking-wider text-[10px] mb-1">
+                            Catalog SKU Reference (Optional &mdash; Informational Only, Zero Warehouse Stock Impact)
+                        </label>
+                        <select name="inventory_item" x-model="addSupply.inventory_item"
+                                class="w-full px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white focus:outline-none">
+                            <option value="">None / Custom Non-Catalog Spec</option>
+                            {% if form.inventory_item %}
+                                {% for choice in form.inventory_item.field.queryset %}
+                                <option value="{{ choice.pk }}">{{ choice.item_code }} - {{ choice.name }}</option>
+                                {% endfor %}
+                            {% endif %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Quantity & Unit of Measure -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Quantity <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="number" step="0.01" min="0.01" name="quantity" x-model="addSupply.quantity" required
+                               @input="calculateAdd()"
+                               placeholder="1.00"
+                               class="w-full px-3.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Unit of Measure <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="unit_of_measure" x-model="addSupply.unit_of_measure" required
+                               placeholder="PIECE, SET, METER, DRUM, KIT"
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                </div>
+
+                <!-- Commercial Pricing & Back-to-Back Margin Calculator -->
+                <div class="p-4 rounded-xl bg-oil-50/60 border border-oil-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-oil-800 text-xs flex items-center gap-1.5">
+                            <i data-lucide="calculator" class="w-3.5 h-3.5 text-oil-600"></i>
+                            Direct Pass-Through Margin Calculator
+                        </span>
+                        <span class="text-[11px] font-mono text-oil-600 font-bold">
+                            Qty: <span x-text="addSupply.quantity"></span> <span x-text="addSupply.unit_of_measure"></span>
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                                Supplier Unit Cost ($) <span class="text-oilred-600">*</span>
+                            </label>
+                            <input type="number" step="0.01" min="0" placeholder="0.00" name="supplier_unit_cost"
+                                   x-model="addSupply.supplier_unit_cost" @input="calculateAdd()" required
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-bold text-oilred-700 border border-slate-200 rounded-lg bg-white focus:outline-none">
+                            <input type="hidden" name="supplier_total_cost" :value="addSupply.supplier_total_cost">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                                Client Unit Price ($) <span class="text-oilred-600">*</span>
+                            </label>
+                            <input type="number" step="0.01" min="0" placeholder="0.00" name="client_unit_price"
+                                   x-model="addSupply.client_unit_price" @input="calculateAdd()" required
+                                   class="w-full px-2.5 py-1.5 text-xs font-mono font-bold text-oil-800 border border-slate-200 rounded-lg bg-white focus:outline-none">
+                            <input type="hidden" name="client_total_price" :value="addSupply.client_total_price">
+                        </div>
+                    </div>
+
+                    <!-- Live Calculation Visual Preview -->
+                    <div class="grid grid-cols-3 gap-2 pt-2 border-t border-oil-200/50 text-center">
+                        <div class="bg-white p-2 rounded-lg border border-oil-100">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Total Supplier Cost</div>
+                            <div class="text-xs font-extrabold text-oilred-700 font-mono">$<span x-text="addSupply.supplier_total_cost"></span></div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-oil-100">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Total Client Billed</div>
+                            <div class="text-xs font-extrabold text-oil-800 font-mono">$<span x-text="addSupply.client_total_price"></span></div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-oil-100">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Gross Margin</div>
+                            <div class="text-xs font-black text-emerald-700 font-mono">
+                                $<span x-text="addSupply.gross_profit"></span>
+                                <span class="text-[10px] font-bold" x-text="'(' + addSupply.profit_margin + '%)'"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Logistics / Delivery Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Delivery Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="delivery_date" x-model="addSupply.delivery_date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Supplier PO #</label>
+                        <input type="text" name="supplier_po_reference" x-model="addSupply.supplier_po_reference"
+                               placeholder="e.g. PO-2026-VAL-09"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Delivery Ticket</label>
+                        <input type="text" name="client_delivery_ticket" x-model="addSupply.client_delivery_ticket"
+                               placeholder="e.g. RDN-GUPCO-881"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Notes / Mill Test Certifications -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Notes &amp; Quality Certifications</label>
+                    <textarea name="notes" rows="2" x-model="addSupply.notes"
+                              placeholder="Mill test certificates, heat numbers, direct transit details, third-party inspection sign-off..."
+                              class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+
+                <!-- Actions -->
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs cursor-pointer">
+                        + Create Drop-Ship Record
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Edit Drop-Ship Supply Modal (With Dynamic JSON Hydration) -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Drop-Ship Pass-Through Supply</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + (editSupply.transaction_number || 'supply record...')"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div x-show="loadingEdit" class="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-3">
+                <div class="w-8 h-8 border-2 border-oil-200 border-t-oil-800 rounded-full animate-spin"></div>
+                <span class="text-xs font-semibold">Hydrating drop-ship supply details from server...</span>
+            </div>
+
+            <!-- Edit Form -->
+            <form x-show="!loadingEdit" method="post" :action="'/finance/spare-parts/' + editSupply.id + '/edit/'" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <!-- Billed Notice Banner -->
+                <div x-show="editSupply.is_billed" class="p-3 rounded-xl bg-purple-50 border border-purple-200 flex items-center gap-2.5 text-purple-900">
+                    <i data-lucide="lock" class="w-4 h-4 text-purple-700 shrink-0"></i>
+                    <span class="text-xs font-semibold">
+                        Notice: This drop-ship supply transaction has been marked as <strong>Billed to Client</strong>. Changes may be restricted by financial controls.
+                    </span>
+                </div>
+
+                <!-- Transaction # & Status -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Transaction Reference #</label>
+                        <input type="text" name="transaction_number" x-model="editSupply.transaction_number" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Delivery Status</label>
+                        <select name="status" x-model="editSupply.status" required
+                                @change="editSupply.is_billed = (editSupply.status === 'BILLED_TO_CLIENT')"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="ORDERED_WITH_SUPPLIER">Ordered with Supplier</option>
+                            <option value="IN_TRANSIT_DIRECT">In Direct Transit to Site</option>
+                            <option value="DELIVERED_TO_SITE">Delivered &amp; Accepted at Site</option>
+                            <option value="DRAFT">Draft Order</option>
+                            <option value="BILLED_TO_CLIENT">Billed to Client</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Supplier & Client -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Procurement Supplier</label>
+                        <select name="supplier" x-model="editSupply.supplier" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for s in suppliers %}
+                            <option value="{{ s.pk }}">{{ s.code }} - {{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Receiving Client</label>
+                        <select name="client" x-model="editSupply.client" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for c in clients %}
+                            <option value="{{ c.pk }}">{{ c.code }} - {{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Project & Destination Rig Site -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Destination Project</label>
+                        <select name="project" x-model="editSupply.project" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }} - {{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Destination Rig / Wellhead Site</label>
+                        <select name="site" x-model="editSupply.site" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for st in sites %}
+                            <option value="{{ st.pk }}">{{ st.code }} - {{ st.name }} ({{ st.get_region_display }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Item Description & Catalog SKU -->
+                <div class="space-y-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Item Description &amp; Technical Specification</label>
+                        <input type="text" name="item_description" x-model="editSupply.item_description" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <label class="block font-bold text-slate-600 uppercase tracking-wider text-[10px] mb-1">
+                            Catalog SKU Reference (Optional &mdash; Informational Only, Zero Warehouse Stock Impact)
+                        </label>
+                        <select name="inventory_item" x-model="editSupply.inventory_item"
+                                class="w-full px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white focus:outline-none">
+                            <option value="">None / Custom Non-Catalog Spec</option>
+                            {% if form.inventory_item %}
+                                {% for choice in form.inventory_item.field.queryset %}
+                                <option value="{{ choice.pk }}">{{ choice.item_code }} - {{ choice.name }}</option>
+                                {% endfor %}
+                            {% endif %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Quantity & UOM -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Quantity</label>
+                        <input type="number" step="0.01" min="0.01" name="quantity" x-model="editSupply.quantity" required
+                               @input="calculateEdit()"
+                               class="w-full px-3.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Unit of Measure</label>
+                        <input type="text" name="unit_of_measure" x-model="editSupply.unit_of_measure" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                </div>
+
+                <!-- Commercial Pricing -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Supplier Unit Cost ($)</label>
+                        <input type="number" step="0.01" min="0" name="supplier_unit_cost" x-model="editSupply.supplier_unit_cost" required
+                               @input="calculateEdit()"
+                               class="w-full px-3.5 py-2 font-mono font-bold text-oilred-700 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                        <input type="hidden" name="supplier_total_cost" :value="editSupply.supplier_total_cost">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Unit Price ($)</label>
+                        <input type="number" step="0.01" min="0" name="client_unit_price" x-model="editSupply.client_unit_price" required
+                               @input="calculateEdit()"
+                               class="w-full px-3.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                        <input type="hidden" name="client_total_price" :value="editSupply.client_total_price">
+                    </div>
+                </div>
+
+                <!-- Live Margin Feedback Box -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <div>
+                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Computed Net Margin</span>
+                        <span class="text-sm font-extrabold text-oil-800 font-mono">
+                            $<span x-text="editSupply.gross_profit"></span>
+                            <span class="text-xs font-normal text-slate-500">
+                                (Supp: $<span x-text="editSupply.supplier_total_cost"></span> &rarr; Client: $<span x-text="editSupply.client_total_price"></span>)
+                            </span>
+                        </span>
+                    </div>
+                    <div>
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-black"
+                              :class="parseFloat(editSupply.profit_margin) >= 20 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+                              x-text="editSupply.profit_margin + '% Margin'">
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Logistics / Delivery Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Delivery Date</label>
+                        <input type="date" name="delivery_date" x-model="editSupply.delivery_date" required
+                               class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Supplier PO #</label>
+                        <input type="text" name="supplier_po_reference" x-model="editSupply.supplier_po_reference"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Delivery Ticket</label>
+                        <input type="text" name="client_delivery_ticket" x-model="editSupply.client_delivery_ticket"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Notes / Mill Test Certifications -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Notes &amp; Quality Certifications</label>
+                    <textarea name="notes" rows="2" x-model="editSupply.notes"
+                              class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+
+                <!-- Actions -->
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs cursor-pointer">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. Delete Confirmation Modal (Locked if Billed to Client) -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+
+            <!-- Branch A: LOCKED State if Billed to Client -->
+            <div x-show="deleteSupply.is_billed">
+                <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-purple-50/70">
+                    <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="lock" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Record Locked &mdash; Billed to Client</h3>
+                        <p class="text-[11px] text-slate-500 font-mono" x-text="deleteSupply.transaction_number"></p>
+                    </div>
+                </div>
+
+                <div class="p-5 space-y-4 text-xs">
+                    <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-oilred-800 space-y-1">
+                        <p class="font-bold flex items-center gap-1.5">
+                            <i data-lucide="alert-circle" class="w-4 h-4 text-oilred-600"></i>
+                            Deletion Strictly Prohibited
+                        </p>
+                        <p class="text-[11px] leading-relaxed">
+                            Drop-ship transaction <strong class="font-mono text-oilred-900" x-text="deleteSupply.transaction_number"></strong>
+                            has already been finalized and billed to the client on an operational invoice. In compliance with financial controls,
+                            billed pass-through transactions cannot be deleted or cancelled.
+                        </p>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end">
+                        <button type="button" @click="deleteModalOpen = false"
+                                class="px-5 py-2 font-bold bg-slate-800 hover:bg-slate-900 text-white rounded-xl shadow-2xs cursor-pointer">
+                            Dismiss / Close
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Branch B: Deletion Permitted (Not Billed) -->
+            <div x-show="!deleteSupply.is_billed">
+                <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                    <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Cancel or Delete Drop-Ship Record?</h3>
+                        <p class="text-[11px] text-slate-500 font-mono" x-text="deleteSupply.transaction_number"></p>
+                    </div>
+                </div>
+
+                <form method="post" :action="'/finance/spare-parts/' + deleteSupply.id + '/delete/'" class="p-5 space-y-4 text-xs">
+                    {% csrf_token %}
+                    <p class="text-slate-600">
+                        Are you sure you want to proceed with drop-ship supply
+                        <strong class="text-oil-800" x-text="deleteSupply.transaction_number + ' - ' + deleteSupply.item_description"></strong>?
+                    </p>
+
+                    <!-- Deletion Action Selector -->
+                    <div class="space-y-2.5">
+                        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50">
+                            <input type="radio" name="action" value="cancel" x-model="deleteSupply.action" class="mt-0.5 text-oil-800 focus:ring-oil-500">
+                            <div>
+                                <span class="block font-bold text-slate-800">Soft Cancellation (Recommended)</span>
+                                <span class="block text-[11px] text-slate-500">Sets status to Cancelled. Preserves supplier PO audit trails and avoids database FK conflicts.</span>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-3 p-3 rounded-xl border border-rose-200 bg-rose-50/30 cursor-pointer hover:bg-rose-50/60">
+                            <input type="radio" name="action" value="hard_delete" x-model="deleteSupply.action" class="mt-0.5 text-oilred-600 focus:ring-oilred-500">
+                            <div>
+                                <span class="block font-bold text-oilred-700">Permanent Database Delete</span>
+                                <span class="block text-[11px] text-slate-500">Purges record entirely from database. Automatically falls back to soft cancellation if referenced.</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                        <button type="button" @click="deleteModalOpen = false"
+                                class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="submit"
+                                class="px-4 py-2 font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs cursor-pointer">
+                            Confirm Action
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

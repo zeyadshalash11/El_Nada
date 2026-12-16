@@ -1,0 +1,139 @@
+/* ==============================================================================
+   Al Nada Oil Services Free Zone - Design System & Custom Admin Palette
+   Website: https://alnada-oil.com/
+   Brand Colors:
+     - Petrol Deep Navy: #253D4A (Primary Brand)
+     - Crimson Red:      #CC3333 (Brand Highlight & Active Accent)
+     - Technical Cyan:   #2E88C0 (Secondary Accent & Subtitles)
+     - Energy Amber:     #FDCE16 (Warning & Equipment Accent)
+     - Surface Neutral:  #EFF0F2 / #F4F5F5 (Light Background)
+   ============================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Raleway:wght@400;600;700&display=swap');
+
+:root,
+html,
+html[data-theme="light"] {
+    /* Primary Petrol Navy Family */
+    --alnada-navy-950: #111D24;
+    --alnada-navy-900: #1B2C36;
+    --alnada-navy-800: #253D4A;  /* Canonical Al Nada Brand Petrol */
+    --alnada-navy-700: #2E4C5C;
+    --alnada-navy-600: #3D647A;
+    --alnada-navy-500: #4D7E9A;
+
+    /* Brand Crimson Red Family */
+    --alnada-red-800: #880000;
+    --alnada-red-700: #AA0000;
+    --alnada-red-600: #CC3333;   /* Canonical Al Nada Crimson Accent */
+    --alnada-red-500: #E54545;
+    --alnada-red-100: #FEE2E2;
+    --alnada-red-50:  #FEF2F2;
+
+    /* Technical Cyan & Oil Blue */
+    --alnada-blue-700: #1E567B;
+    --alnada-blue-600: #226D9C;
+    --alnada-blue-500: #2E88C0;  /* Canonical Al Nada Cyan Accent */
+    --alnada-blue-400: #649EBE;
+    --alnada-blue-100: #E0F2FE;
+    --alnada-blue-50:  #F0F9FF;
+
+    /* Industrial Yellow & Energy Gold */
+    --alnada-gold-600: #E0B50D;
+    --alnada-gold-500: #FDCE16;  /* Canonical Al Nada Industrial Gold */
+    --alnada-gold-400: #FDD948;
+    --alnada-gold-100: #FEF9C3;
+    --alnada-gold-50:  #FEFCE8;
+
+    /* Neutral Surfaces */
+    --body-bg: #EFF0F2;
+    --header-bg: #253D4A;
+    --header-fg: #FFFFFF;
+    --card-bg: #FFFFFF;
+    --card-border: #E2E8F0;
+    --text-primary: #253D4A;
+    --text-body: #474747;
+    --text-muted: #707070;
+    --text-subtle: #8A898A;
+
+    /* Semantic Admin Mappings */
+    --primary: var(--alnada-navy-800);
+    --primary-light: var(--alnada-navy-700);
+    --accent: var(--alnada-red-600);
+    --accent-hover: var(--alnada-red-700);
+    --secondary-accent: var(--alnada-blue-500);
+    --warning-accent: var(--alnada-gold-500);
+
+    /* UI Measurements */
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+    --shadow-soft: 0 2px 8px -1px rgba(37, 61, 74, 0.08), 0 1px 3px -1px rgba(37, 61, 74, 0.04);
+    --shadow-card: 0 4px 16px -2px rgba(37, 61, 74, 0.10), 0 2px 6px -2px rgba(37, 61, 74, 0.05);
+}
+
+/* Base Typographic Hierarchy */
+body {
+    font-family: 'Plus Jakarta Sans', 'Raleway', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--body-bg);
+    color: var(--text-body);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Brand Button Classes */
+.btn-alnada-primary {
+    background-color: var(--alnada-navy-800);
+    color: #FFFFFF;
+    border: 1px solid var(--alnada-navy-900);
+    transition: all 0.2s ease-in-out;
+}
+.btn-alnada-primary:hover {
+    background-color: var(--alnada-navy-900);
+    border-color: var(--alnada-navy-950);
+}
+
+.btn-alnada-accent {
+    background-color: var(--alnada-red-600);
+    color: #FFFFFF;
+    border: 1px solid var(--alnada-red-700);
+    transition: all 0.2s ease-in-out;
+}
+.btn-alnada-accent:hover {
+    background-color: var(--alnada-red-700);
+}
+
+.btn-alnada-blue {
+    background-color: var(--alnada-blue-500);
+    color: #FFFFFF;
+    border: 1px solid var(--alnada-blue-600);
+    transition: all 0.2s ease-in-out;
+}
+.btn-alnada-blue:hover {
+    background-color: var(--alnada-blue-600);
+}
+
+/* Brand Badges */
+.badge-oil-navy {
+    background-color: rgba(37, 61, 74, 0.08);
+    color: var(--alnada-navy-800);
+    border: 1px solid rgba(37, 61, 74, 0.2);
+}
+
+.badge-oil-red {
+    background-color: var(--alnada-red-50);
+    color: var(--alnada-red-600);
+    border: 1px solid rgba(204, 51, 51, 0.25);
+}
+
+.badge-oil-blue {
+    background-color: var(--alnada-blue-50);
+    color: var(--alnada-blue-500);
+    border: 1px solid rgba(46, 136, 192, 0.25);
+}
+
+.badge-oil-gold {
+    background-color: var(--alnada-gold-50);
+    color: #92400e;
+    border: 1px solid rgba(253, 206, 22, 0.4);
+}

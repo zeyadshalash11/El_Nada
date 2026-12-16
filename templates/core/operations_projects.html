@@ -1,0 +1,478 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Petroleum Client Projects | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModalOpen: {% if form.errors %}true{% else %}new URLSearchParams(window.location.search).has('add') || new URLSearchParams(window.location.search).get('action') === 'create'{% endif %},
+    editModalOpen: false,
+    deleteModalOpen: false,
+    editProject: {
+        id: '',
+        code: '',
+        name: '',
+        client: '',
+        branch: '',
+        start_date: '',
+        end_date: '',
+        budget_usd: '0.00',
+        status: 'ACTIVE'
+    },
+    deleteProject: {
+        id: '',
+        label: ''
+    },
+    openEdit(data) {
+        this.editProject = Object.assign({}, data);
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    openDelete(id, label) {
+        this.deleteProject = { id: id, label: label };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'core:operations_data_entry' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Master Data Hub
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        Commercial Field Programs
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Petroleum Client Projects
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Field campaigns, drilling programs, and multi-service commercial projects contracted by petroleum clients.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="addModalOpen = true"
+                        class="px-4 py-2 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ Add Project</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="folder-kanban" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Projects</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">{{ total_count|default:projects.count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="play-circle" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Programs</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">{{ active_count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">In Planning</p>
+                <p class="text-lg font-extrabold text-blue-700 font-mono">{{ planning_count }}</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
+                <i data-lucide="dollar-sign" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Budget</p>
+                <p class="text-lg font-extrabold text-purple-700 font-mono">${{ total_budget_usd|floatformat:0|intcomma }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-2xl">
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}" placeholder="Search project code, name, client..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+                <select name="status" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Statuses</option>
+                    {% for code, label in status_choices %}
+                    <option value="{{ code }}" {% if selected_status == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <select name="client" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Clients</option>
+                    {% for cli in clients %}
+                    <option value="{{ cli.id }}" {% if selected_client == cli.id|stringformat:'s' %}selected{% endif %}>{{ cli.code }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors shadow-2xs">
+                    Filter
+                </button>
+                {% if search_query or selected_status or selected_client or selected_branch %}
+                <a href="{% url 'core:operations_projects' %}" class="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50">
+                    Reset
+                </a>
+                {% endif %}
+            </form>
+            <div class="flex items-center gap-2 text-xs text-slate-500">
+                <span class="font-bold text-oil-800">{{ projects|length }}</span> of <span class="font-bold text-oil-800">{{ total_count }}</span> projects
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-3">Project Code / Name</th>
+                        <th class="px-3 py-3">Client Operator</th>
+                        <th class="px-3 py-3">Operating Branch</th>
+                        <th class="px-3 py-3">Duration</th>
+                        <th class="px-3 py-3 text-right">Budget (USD)</th>
+                        <th class="px-3 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for p in projects %}
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="px-5 py-3 font-semibold text-oil-800">
+                            <span class="font-mono font-bold text-oil-900 block">{{ p.code }}</span>
+                            <span class="text-[11px] text-slate-500 font-normal">{{ p.name }}</span>
+                        </td>
+                        <td class="px-3 py-3 font-medium text-slate-800">
+                            <span class="inline-flex items-center gap-1.5 font-bold">
+                                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                {{ p.client.code }}
+                            </span>
+                            <span class="block text-[10px] text-slate-400 font-normal truncate max-w-[160px]">{{ p.client.name }}</span>
+                        </td>
+                        <td class="px-3 py-3 text-slate-600 font-medium">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-oil-50 text-oil-700 border border-oil-200">
+                                {{ p.branch.name }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-3 font-mono text-[11px] text-slate-600">
+                            <div>{{ p.start_date|date:"Y-m-d" }}</div>
+                            <div class="text-[10px] text-slate-400">to {{ p.end_date|date:"Y-m-d"|default:"Open-ended" }}</div>
+                        </td>
+                        <td class="px-3 py-3 text-right font-mono font-bold text-oil-800">
+                            ${{ p.budget_usd|floatformat:2|intcomma }}
+                        </td>
+                        <td class="px-3 py-3 text-center">
+                            {% if p.status == 'ACTIVE' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 mr-1 animate-pulse"></span> Active
+                            </span>
+                            {% elif p.status == 'PLANNING' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200">
+                                Planning
+                            </span>
+                            {% elif p.status == 'COMPLETED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-700 bg-slate-100 border border-slate-200">
+                                Completed
+                            </span>
+                            {% elif p.status == 'ON_HOLD' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200">
+                                On Hold
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200">
+                                {{ p.get_status_display }}
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button"
+                                        @click="openEdit({
+                                            id: '{{ p.pk }}',
+                                            code: '{{ p.code|escapejs }}',
+                                            name: '{{ p.name|escapejs }}',
+                                            client: '{{ p.client_id }}',
+                                            branch: '{{ p.branch_id }}',
+                                            start_date: '{{ p.start_date|date:'Y-m-d' }}',
+                                            end_date: '{{ p.end_date|date:'Y-m-d'|default:'' }}',
+                                            budget_usd: '{{ p.budget_usd }}',
+                                            status: '{{ p.status }}'
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button" @click="openDelete('{{ p.pk }}', '{{ p.code|escapejs }} - {{ p.name|escapejs }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="folder-kanban" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No projects found</p>
+                                <p class="text-xs text-slate-400">Create a commercial project or adjust your search filter.</p>
+                                <button type="button" @click="addModalOpen = true" class="mt-2 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl">
+                                    + Add First Project
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 4. Add Project Modal -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                        <i data-lucide="folder-plus" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Add Petroleum Client Project</h3>
+                        <p class="text-[11px] text-slate-500">Register new field program, wellhead campaign, or contract scope.</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" action="{% url 'core:operations_project_create' %}" class="p-5 space-y-3.5 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Project Code <span class="text-oilred-600">*</span></label>
+                        <input type="text" name="code" required placeholder="e.g. PRJ-GUPCO-MORGAN-2026"
+                               value="{{ form.code.value|default:'' }}"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Status <span class="text-oilred-600">*</span></label>
+                        <select name="status" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for code, label in status_choices %}
+                            <option value="{{ code }}" {% if form.status.value == code or not form.status.value and code == 'ACTIVE' %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Project Name / Description <span class="text-oilred-600">*</span></label>
+                    <input type="text" name="name" required placeholder="e.g. Gulf of Suez Offshore Wellhead Workover Program"
+                           value="{{ form.name.value|default:'' }}"
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Operator <span class="text-oilred-600">*</span></label>
+                        <select name="client" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Client Operator...</option>
+                            {% for cli in clients %}
+                            <option value="{{ cli.id }}" {% if form.client.value == cli.id|stringformat:'s' or form.client.value == cli.id %}selected{% endif %}>{{ cli.code }} - {{ cli.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Operating Branch / Yard <span class="text-oilred-600">*</span></label>
+                        <select name="branch" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Branch...</option>
+                            {% for br in branches %}
+                            <option value="{{ br.id }}" {% if form.branch.value == br.id|stringformat:'s' or form.branch.value == br.id %}selected{% endif %}>{{ br.name }} ({{ br.code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Start Date <span class="text-oilred-600">*</span></label>
+                        <input type="date" name="start_date" required
+                               value="{{ form.start_date.value|default:'' }}"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">End Date</label>
+                        <input type="date" name="end_date"
+                               value="{{ form.end_date.value|default:'' }}"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Budget ($ USD)</label>
+                        <input type="number" step="0.01" min="0" name="budget_usd"
+                               value="{{ form.budget_usd.value|default:'0.00' }}"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Create Project
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 5. Edit Project Modal -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Edit Commercial Project</h3>
+                        <p class="text-[11px] text-slate-500">Update project details, budget, dates, and operational status.</p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form method="post" :action="'/operations/projects/' + editProject.id + '/edit/'" class="p-5 space-y-3.5 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Project Code</label>
+                        <input type="text" name="code" x-model="editProject.code" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Status</label>
+                        <select name="status" x-model="editProject.status" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for code, label in status_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Project Name / Description</label>
+                    <input type="text" name="name" x-model="editProject.name" required
+                           class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Client Operator</label>
+                        <select name="client" x-model="editProject.client" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for cli in clients %}
+                            <option value="{{ cli.id }}">{{ cli.code }} - {{ cli.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Operating Branch / Yard</label>
+                        <select name="branch" x-model="editProject.branch" required class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for br in branches %}
+                            <option value="{{ br.id }}">{{ br.name }} ({{ br.code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Start Date</label>
+                        <input type="date" name="start_date" x-model="editProject.start_date" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">End Date</label>
+                        <input type="date" name="end_date" x-model="editProject.end_date"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Budget ($ USD)</label>
+                        <input type="number" step="0.01" min="0" name="budget_usd" x-model="editProject.budget_usd"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Delete Project Modal -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Delete Project?</h3>
+                    <p class="text-[11px] text-slate-500">Integrity check prevents orphan records.</p>
+                </div>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+                <p class="text-slate-600">
+                    Are you sure you want to delete <strong class="text-oil-800" x-text="deleteProject.label"></strong>?
+                </p>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                    If this project is referenced by active contract schedules, client invoices, or sites, the database protection engine will prevent deletion to preserve audit compliance.
+                </div>
+            </div>
+            <form method="post" :action="'/operations/projects/' + deleteProject.id + '/delete/'" class="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+                {% csrf_token %}
+                <button type="button" @click="deleteModalOpen = false"
+                        class="px-4 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                    Cancel
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 text-xs font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                    Confirm Delete
+                </button>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

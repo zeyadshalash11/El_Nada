@@ -1,0 +1,1260 @@
+{% extends "base.html" %}
+{% load humanize static %}
+
+{% block title %}Supplier Payables &amp; Vendor Bills (AP) | Al Nada Oil Services{% endblock %}
+
+{% block content %}
+{% now "Y-m-d" as today_str %}
+<div x-data="{
+    addModalOpen: false,
+    editModalOpen: false,
+    deleteModalOpen: false,
+    addItemModalOpen: false,
+    deleteItemModalOpen: false,
+    expandedBills: [],
+    loadingEdit: false,
+
+    // Add Bill Form State & Reactive Total Liability Calculator
+    addBill: {
+        bill_number: '',
+        supplier: '',
+        project: '',
+        reference_po: '',
+        bill_date: new Date().toISOString().split('T')[0],
+        due_date: '',
+        currency: 'USD',
+        exchange_rate: '50.00',
+        subtotal: '0.00',
+        tax_amount: '0.00',
+        total_amount: '0.00',
+        equivalent_egp: '0.00',
+        status: 'DRAFT',
+        notes: ''
+    },
+
+    // Edit Bill Form State & Dynamic JSON Hydration
+    editBill: {
+        id: '',
+        bill_number: '',
+        supplier: '',
+        project: '',
+        reference_po: '',
+        bill_date: '',
+        due_date: '',
+        currency: 'USD',
+        exchange_rate: '50.00',
+        subtotal: '0.00',
+        tax_amount: '0.00',
+        total_amount: '0.00',
+        equivalent_egp: '0.00',
+        status: 'DRAFT',
+        notes: ''
+    },
+
+    // Delete Bill State with Locked Protection
+    deleteBill: {
+        id: '',
+        bill_number: '',
+        supplier_name: '',
+        total_amount: '',
+        currency: 'USD',
+        status: '',
+        is_locked: false,
+        action: 'cancel'
+    },
+
+    // Line Item Creation State
+    addItem: {
+        bill_id: '',
+        bill_number: '',
+        expense_category: 'SPARE_PARTS_PROCUREMENT',
+        description: '',
+        quantity: '1.00',
+        unit_cost: '0.00',
+        total_cost: '0.00'
+    },
+
+    // Line Item Deletion State
+    deleteItem: {
+        id: '',
+        bill_id: '',
+        bill_number: '',
+        description: ''
+    },
+
+    // Accordion Expansion
+    toggleBill(id) {
+        if (this.expandedBills.includes(id)) {
+            this.expandedBills = this.expandedBills.filter(x => x !== id);
+        } else {
+            this.expandedBills.push(id);
+        }
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+    isExpanded(id) {
+        return this.expandedBills.includes(id);
+    },
+
+    // Reactive Computation Engines
+    calculateAdd() {
+        const sub = parseFloat(this.addBill.subtotal) || 0;
+        const tax = parseFloat(this.addBill.tax_amount) || 0;
+        const total = sub + tax;
+        this.addBill.total_amount = total.toFixed(2);
+        const rate = parseFloat(this.addBill.exchange_rate) || 50.0;
+        if (this.addBill.currency === 'USD') {
+            this.addBill.equivalent_egp = (total * rate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        } else {
+            this.addBill.equivalent_egp = rate > 0 ? (total / rate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00';
+        }
+    },
+
+    calculateEdit() {
+        const sub = parseFloat(this.editBill.subtotal) || 0;
+        const tax = parseFloat(this.editBill.tax_amount) || 0;
+        const total = sub + tax;
+        this.editBill.total_amount = total.toFixed(2);
+        const rate = parseFloat(this.editBill.exchange_rate) || 50.0;
+        if (this.editBill.currency === 'USD') {
+            this.editBill.equivalent_egp = (total * rate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        } else {
+            this.editBill.equivalent_egp = rate > 0 ? (total / rate).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00';
+        }
+    },
+
+    calculateAddItem() {
+        const qty = parseFloat(this.addItem.quantity) || 0;
+        const cost = parseFloat(this.addItem.unit_cost) || 0;
+        this.addItem.total_cost = (qty * cost).toFixed(2);
+    },
+
+    // Modal Triggers
+    openAdd() {
+        const today = new Date().toISOString().split('T')[0];
+        const thirtyDays = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        this.addBill = {
+            bill_number: '',
+            supplier: '',
+            project: '',
+            reference_po: '',
+            bill_date: today,
+            due_date: thirtyDays,
+            currency: 'USD',
+            exchange_rate: '50.00',
+            subtotal: '0.00',
+            tax_amount: '0.00',
+            total_amount: '0.00',
+            equivalent_egp: '0.00',
+            status: 'DRAFT',
+            notes: ''
+        };
+        this.calculateAdd();
+        this.addModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openEdit(id, fallbackData) {
+        this.loadingEdit = true;
+        if (fallbackData) {
+            this.editBill = Object.assign({}, fallbackData);
+        }
+        this.editBill.id = id;
+        this.editModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+
+        fetch('/finance/supplier-payables/' + id + '/edit/?format=json')
+            .then(res => res.json())
+            .then(data => {
+                this.editBill = {
+                    id: data.id,
+                    bill_number: data.bill_number || '',
+                    supplier: data.supplier || '',
+                    project: data.project || '',
+                    reference_po: data.reference_po || '',
+                    bill_date: data.bill_date || '',
+                    due_date: data.due_date || '',
+                    currency: data.currency || 'USD',
+                    exchange_rate: data.exchange_rate || (fallbackData ? fallbackData.exchange_rate : '50.00') || '50.00',
+                    subtotal: data.subtotal || '0.00',
+                    tax_amount: data.tax_amount || '0.00',
+                    total_amount: data.total_amount || '0.00',
+                    status: data.status || 'DRAFT',
+                    notes: data.notes || ''
+                };
+                this.loadingEdit = false;
+                this.calculateEdit();
+                this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+            })
+            .catch(err => {
+                console.error('Failed to hydrate supplier bill:', err);
+                this.loadingEdit = false;
+            });
+    },
+
+    openDelete(id, billNumber, supplierName, totalAmount, currency, status) {
+        const isLocked = status === 'PAID';
+        this.deleteBill = {
+            id: id,
+            bill_number: billNumber,
+            supplier_name: supplierName || '',
+            total_amount: totalAmount || '0.00',
+            currency: currency || 'USD',
+            status: status || 'DRAFT',
+            is_locked: isLocked,
+            action: 'cancel'
+        };
+        this.deleteModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openAddItem(billId, billNumber) {
+        this.addItem = {
+            bill_id: billId,
+            bill_number: billNumber,
+            expense_category: 'SPARE_PARTS_PROCUREMENT',
+            description: '',
+            quantity: '1.00',
+            unit_cost: '0.00',
+            total_cost: '0.00'
+        };
+        this.addItemModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    },
+
+    openDeleteItem(itemId, itemDesc, billId, billNumber) {
+        this.deleteItem = {
+            id: itemId,
+            bill_id: billId,
+            bill_number: billNumber,
+            description: itemDesc || ''
+        };
+        this.deleteItemModalOpen = true;
+        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+    }
+}" class="space-y-6">
+
+    <!-- 1. Header Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <a href="{% url 'finance:dashboard' %}" class="text-xs text-oil-600 hover:text-oilred-600 font-semibold flex items-center gap-1 transition-colors">
+                        &larr; Finance Command
+                    </a>
+                    <span class="text-slate-300">•</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-oil-50 text-oil-800 border border-oil-200">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Stream 8: Vendor Liabilities &amp; Accounts Payable
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-oil-800">
+                    Supplier Payables &amp; Vendor Bills (AP)
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Vendor procurement vouchers, equipment sublease liabilities, subcontractor trucking invoices, remittance reconciliation, and AP aging.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" @click="openAdd()"
+                        class="px-4 py-2.5 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-oilgold-400"></i>
+                    <span>+ Record Vendor Bill</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KPI Stat Badges -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <!-- KPI 1: Total Billed Liabilities -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-oil-50 text-oil-800 flex items-center justify-center shrink-0">
+                <i data-lucide="credit-card" class="w-5 h-5 text-oil-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Billed</p>
+                <p class="text-lg font-extrabold text-oil-800 font-mono">${{ total_bills_usd|floatformat:2|intcomma }}</p>
+                <p class="text-[10px] text-slate-400 font-medium">{{ total_count }} total bill{{ total_count|pluralize }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 2: Total Outstanding AP -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-800 flex items-center justify-center shrink-0">
+                <i data-lucide="hourglass" class="w-5 h-5 text-amber-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Outstanding AP</p>
+                <p class="text-lg font-extrabold text-amber-800 font-mono">
+                    ${{ total_outstanding_usd|default:total_payables_usd|floatformat:2|intcomma }}
+                </p>
+                <p class="text-[10px] text-slate-400 font-medium">{{ pending_bills_count }} unpaid voucher{{ pending_bills_count|pluralize }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 3: Paid Liabilities -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Paid Liabilities</p>
+                <p class="text-lg font-extrabold text-emerald-700 font-mono">
+                    ${{ total_paid_usd|default:"0.00"|floatformat:2|intcomma }}
+                </p>
+                <p class="text-[10px] text-slate-400 font-medium">{{ paid_count }} settled bill{{ paid_count|pluralize }}</p>
+            </div>
+        </div>
+
+        <!-- KPI 4: Overdue Bills -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-rose-50 text-oilred-700 flex items-center justify-center shrink-0">
+                <i data-lucide="alert-triangle" class="w-5 h-5 text-oilred-600"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Overdue Bills</p>
+                <p class="text-lg font-extrabold text-oilred-700 font-mono">{{ overdue_count }}</p>
+                <p class="text-[10px] text-slate-400 font-medium">Past payment due date</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Toolbar & Data Table Container -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1 max-w-3xl">
+                <!-- Search Query -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" name="q" value="{{ search_query|default:'' }}"
+                           placeholder="Search bill #, vendor, PO reference, notes..."
+                           class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-medium">
+                </div>
+
+                <!-- Payment Status Filter -->
+                <select name="status" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Payment Statuses</option>
+                    <option value="DRAFT" {% if status_filter == 'DRAFT' %}selected{% endif %}>Draft Voucher</option>
+                    <option value="APPROVED" {% if status_filter == 'APPROVED' %}selected{% endif %}>Approved for Payment</option>
+                    <option value="PAID" {% if status_filter == 'PAID' %}selected{% endif %}>Settled / Paid</option>
+                    <option value="CANCELLED" {% if status_filter == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+                </select>
+
+                <!-- Supplier Filter -->
+                <select name="supplier" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700 max-w-[180px]">
+                    <option value="">All Suppliers</option>
+                    {% for s in suppliers %}
+                    <option value="{{ s.pk }}" {% if selected_supplier == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <!-- Currency Filter -->
+                <select name="currency" class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-oil-500 font-semibold text-slate-700">
+                    <option value="">All Currencies</option>
+                    <option value="USD" {% if selected_currency == 'USD' %}selected{% endif %}>USD ($)</option>
+                    <option value="EGP" {% if selected_currency == 'EGP' %}selected{% endif %}>EGP</option>
+                </select>
+
+                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-oil-800 text-white rounded-xl hover:bg-oil-900 transition-colors">
+                    Filter
+                </button>
+                {% if search_query or status_filter or selected_supplier or selected_currency %}
+                <a href="{% url 'finance:supplier_payables_list' %}" class="text-xs text-slate-400 hover:text-oilred-600 font-medium">Clear</a>
+                {% endif %}
+            </form>
+            <div class="text-xs text-slate-500 font-medium whitespace-nowrap">
+                Showing <span class="font-bold text-oil-800">{{ bills|length }}</span> bill{{ bills|length|pluralize }}
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="px-4 py-3.5">Bill / Voucher #</th>
+                        <th class="px-3 py-3.5">Supplier / Vendor</th>
+                        <th class="px-3 py-3.5">PO / Agreement Ref</th>
+                        <th class="px-3 py-3.5">Dates (Bill / Due)</th>
+                        <th class="px-3 py-3.5 text-right">Subtotal</th>
+                        <th class="px-3 py-3.5 text-right">Tax Amount</th>
+                        <th class="px-3 py-3.5 text-right">Total Payable</th>
+                        <th class="px-3 py-3.5 text-center">Overdue Indicator</th>
+                        <th class="px-3 py-3.5 text-center">Payment Status</th>
+                        <th class="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for b in bills %}
+                    <!-- Main Bill Row -->
+                    <tr class="hover:bg-slate-50/70 transition-colors" :class="isExpanded('{{ b.pk }}') ? 'bg-slate-50/50' : ''">
+                        <!-- Bill # & Expand Toggle -->
+                        <td class="px-4 py-3">
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="toggleBill('{{ b.pk }}')"
+                                        class="p-1 rounded-lg text-slate-400 hover:text-oil-800 hover:bg-slate-100 transition-colors"
+                                        :title="isExpanded('{{ b.pk }}') ? 'Collapse Items' : 'Expand Items'">
+                                    <i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200"
+                                       :class="isExpanded('{{ b.pk }}') ? 'rotate-90 text-oil-800' : ''"></i>
+                                </button>
+                                <div>
+                                    <div class="font-bold text-oil-800 font-mono">{{ b.bill_number }}</div>
+                                    <div class="text-[10px] text-slate-400 flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3 h-3"></i>
+                                        <span>{{ b.line_items.count }} expense{{ b.line_items.count|pluralize }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Supplier / Vendor -->
+                        <td class="px-3 py-3">
+                            <div class="font-bold text-slate-900">{{ b.supplier.name }}</div>
+                            <div class="text-slate-400 text-[10px]">{{ b.supplier.get_supplier_type_display }}</div>
+                        </td>
+
+                        <!-- PO Reference / Project -->
+                        <td class="px-3 py-3 text-slate-600">
+                            {% if b.reference_po %}
+                            <div class="font-mono font-semibold text-slate-800 text-[11px]">{{ b.reference_po }}</div>
+                            {% else %}
+                            <span class="text-slate-400 italic">No PO Attached</span>
+                            {% endif %}
+                            <div class="text-[10px] text-slate-400">{{ b.project.name|default:"General Operations" }}</div>
+                        </td>
+
+                        <!-- Bill Date & Due Date -->
+                        <td class="px-3 py-3">
+                            <div class="font-mono text-slate-800">{{ b.bill_date|date:"Y-m-d" }}</div>
+                            <div class="font-mono text-slate-400 text-[10px]">Due: {{ b.due_date|date:"Y-m-d" }}</div>
+                        </td>
+
+                        <!-- Subtotal -->
+                        <td class="px-3 py-3 text-right font-mono font-medium text-slate-700">
+                            {% if b.currency == 'USD' %}${% else %}E£ {% endif %}{{ b.subtotal|floatformat:2|intcomma }}
+                        </td>
+
+                        <!-- Tax Amount -->
+                        <td class="px-3 py-3 text-right font-mono font-medium text-slate-600">
+                            {% if b.currency == 'USD' %}${% else %}E£ {% endif %}{{ b.tax_amount|floatformat:2|intcomma }}
+                        </td>
+
+                        <!-- Total Payable Badge -->
+                        <td class="px-3 py-3 text-right font-mono font-extrabold text-oil-800 text-sm">
+                            {% if b.currency == 'USD' %}${% else %}E£ {% endif %}{{ b.total_amount|floatformat:2|intcomma }}
+                            {% if b.currency == 'USD' %}
+                            <div class="text-[10px] font-semibold text-blue-600">
+                                ≈ E£ {{ b.equivalent_total|floatformat:2|intcomma }} <span class="text-[9px] text-slate-400 font-normal">(@ {{ b.exchange_rate|floatformat:2 }})</span>
+                            </div>
+                            {% else %}
+                            <div class="text-[9px] font-bold text-slate-400 uppercase">EGP</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Overdue Indicator -->
+                        <td class="px-3 py-3 text-center">
+                            {% if b.status == 'PAID' %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                <i data-lucide="check" class="w-3 h-3 text-emerald-600"></i> Settled
+                            </span>
+                            {% elif b.status == 'CANCELLED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Void
+                            </span>
+                            {% elif b.is_overdue or b.due_date|date:"Y-m-d" < today_str %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-oilred-700 bg-rose-50 border border-rose-200">
+                                <i data-lucide="alert-circle" class="w-3 h-3 text-oilred-600"></i> Overdue{% if b.days_overdue %} ({{ b.days_overdue }}d){% endif %}
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-slate-600 bg-slate-50 border border-slate-200">
+                                <i data-lucide="clock" class="w-3 h-3 text-slate-400"></i> Due in {{ b.due_date|timeuntil }}
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Payment Status Badge -->
+                        <td class="px-3 py-3 text-center">
+                            {% if b.status == 'PAID' %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                Settled / Paid
+                            </span>
+                            {% elif b.status == 'APPROVED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200">
+                                Approved AP
+                            </span>
+                            {% elif b.status == 'DRAFT' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                Draft Voucher
+                            </span>
+                            {% elif b.status == 'CANCELLED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold text-oilred-600 bg-rose-50 border border-rose-200">
+                                Cancelled
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Actions -->
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button"
+                                        @click="openEdit('{{ b.pk }}', {
+                                            id: '{{ b.pk }}',
+                                            bill_number: '{{ b.bill_number|escapejs }}',
+                                            supplier: '{{ b.supplier_id }}',
+                                            project: '{{ b.project_id|default:'' }}',
+                                            reference_po: '{{ b.reference_po|escapejs }}',
+                                            bill_date: '{{ b.bill_date|date:'Y-m-d' }}',
+                                            due_date: '{{ b.due_date|date:'Y-m-d' }}',
+                                            currency: '{{ b.currency }}',
+                                            exchange_rate: '{{ b.exchange_rate }}',
+                                            subtotal: '{{ b.subtotal }}',
+                                            tax_amount: '{{ b.tax_amount }}',
+                                            total_amount: '{{ b.total_amount }}',
+                                            status: '{{ b.status }}',
+                                            notes: '{{ b.notes|escapejs }}'
+                                        })"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-oil-50 hover:bg-oil-100 text-oil-800 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="edit-3" class="w-3 h-3 text-oil-600"></i>
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button" @click="toggleBill('{{ b.pk }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="list" class="w-3 h-3 text-slate-500"></i>
+                                    <span>Items</span>
+                                </button>
+                                <button type="button"
+                                        @click="openDelete('{{ b.pk }}', '{{ b.bill_number|escapejs }}', '{{ b.supplier.name|escapejs }}', '{{ b.total_amount }}', '{{ b.currency }}', '{{ b.status }}')"
+                                        class="px-2.5 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-oilred-700 rounded-lg transition-colors inline-flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3 text-oilred-600"></i>
+                                    <span>Cancel/Delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <!-- Expandable Line Items Accordion Row -->
+                    <tr x-show="isExpanded('{{ b.pk }}')" x-cloak class="bg-slate-50/80 border-b border-slate-200">
+                        <td colspan="10" class="px-6 py-4">
+                            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
+                                <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-6 h-6 rounded-lg bg-oil-100 text-oil-800 flex items-center justify-center text-xs">
+                                            <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        </div>
+                                        <h4 class="text-xs font-extrabold text-oil-800">
+                                            Itemized Expenses for Bill {{ b.bill_number }}
+                                        </h4>
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 font-bold text-slate-600">
+                                            {{ b.line_items.count }} item{{ b.line_items.count|pluralize }}
+                                        </span>
+                                    </div>
+                                    {% if b.status != 'PAID' %}
+                                    <button type="button" @click="openAddItem('{{ b.pk }}', '{{ b.bill_number|escapejs }}')"
+                                            class="px-3 py-1 text-xs font-bold bg-oil-800 hover:bg-oil-900 text-white rounded-lg transition-colors inline-flex items-center gap-1 shadow-2xs">
+                                        <i data-lucide="plus" class="w-3 h-3 text-oilgold-400"></i>
+                                        <span>+ Add Expense Line</span>
+                                    </button>
+                                    {% else %}
+                                    <span class="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                                        <i data-lucide="lock" class="w-3 h-3"></i> Locked (Paid)
+                                    </span>
+                                    {% endif %}
+                                </div>
+
+                                {% if b.line_items.exists %}
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-[11px]">
+                                        <thead class="bg-slate-50 text-slate-400 uppercase font-semibold text-[9px] tracking-wider">
+                                            <tr>
+                                                <th class="px-3 py-2">Category</th>
+                                                <th class="px-3 py-2">Description</th>
+                                                <th class="px-3 py-2 text-right">Quantity</th>
+                                                <th class="px-3 py-2 text-right">Unit Cost</th>
+                                                <th class="px-3 py-2 text-right">Total Cost</th>
+                                                <th class="px-3 py-2 text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100">
+                                            {% for item in b.line_items.all %}
+                                            <tr class="hover:bg-slate-50/50">
+                                                <td class="px-3 py-2 font-semibold text-oil-800 whitespace-nowrap">
+                                                    {{ item.get_expense_category_display }}
+                                                </td>
+                                                <td class="px-3 py-2 font-medium text-slate-800">
+                                                    {{ item.description }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-mono font-medium text-slate-700 whitespace-nowrap">
+                                                    {{ item.quantity|floatformat:2|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-mono font-medium text-slate-700 whitespace-nowrap">
+                                                    ${{ item.unit_cost|floatformat:2|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-mono font-bold text-oil-800 whitespace-nowrap">
+                                                    ${{ item.total_cost|floatformat:2|intcomma }}
+                                                </td>
+                                                <td class="px-3 py-2 text-right whitespace-nowrap">
+                                                    {% if b.status != 'PAID' %}
+                                                    <button type="button"
+                                                            @click="openDeleteItem('{{ item.pk }}', '{{ item.description|escapejs }}', '{{ b.pk }}', '{{ b.bill_number|escapejs }}')"
+                                                            class="p-1 text-slate-400 hover:text-oilred-600 rounded transition-colors"
+                                                            title="Delete Item">
+                                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                                    </button>
+                                                    {% else %}
+                                                    <span class="text-slate-300">-</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {% else %}
+                                <div class="py-6 text-center text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                                    <p class="text-xs font-semibold text-slate-600">No itemized expenses attached to this supplier bill</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Attach sublease rentals, freight carriage, or procurement expenses.</p>
+                                    {% if b.status != 'PAID' %}
+                                    <button type="button" @click="openAddItem('{{ b.pk }}', '{{ b.bill_number|escapejs }}')"
+                                            class="mt-2.5 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl inline-flex items-center gap-1 shadow-2xs">
+                                        <i data-lucide="plus" class="w-3.5 h-3.5 text-oilgold-400"></i>
+                                        <span>+ Add First Expense Line</span>
+                                    </button>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" class="px-5 py-12 text-center text-slate-400">
+                            <div class="max-w-sm mx-auto space-y-2">
+                                <i data-lucide="credit-card" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                                <p class="text-sm font-semibold text-slate-600">No supplier bills recorded</p>
+                                <p class="text-xs text-slate-400">Record vendor procurement invoices, subcontractor freight, or equipment subleases.</p>
+                                <button type="button" @click="openAdd()" class="mt-2 px-3 py-1.5 text-xs font-bold bg-oil-800 text-white rounded-xl">
+                                    + Record Vendor Bill
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 4. Pagination Controls -->
+        {% if is_paginated %}
+        <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+            <div class="text-slate-500">
+                Page <span class="font-bold text-oil-800">{{ page_obj.number }}</span> of <span class="font-bold text-oil-800">{{ paginator.num_pages }}</span>
+                <span class="text-slate-400 ml-1">({{ paginator.count }} total)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_supplier %}&supplier={{ selected_supplier }}{% endif %}{% if selected_currency %}&currency={{ selected_currency }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    &larr; Previous
+                </a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if selected_supplier %}&supplier={{ selected_supplier }}{% endif %}{% if selected_currency %}&currency={{ selected_currency }}{% endif %}"
+                   class="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors shadow-2xs">
+                    Next &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 5. Add Vendor Bill Modal -->
+    <div x-show="addModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="addModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="file-plus" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Record Vendor AP Bill</h3>
+                        <p class="text-[11px] text-slate-400">Accounts payable voucher, purchase order matching, and remittance terms</p>
+                    </div>
+                </div>
+                <button type="button" @click="addModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{% url 'finance:supplier_payables_create' %}" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <!-- Row 1: Bill # & Payment Status -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Bill / Voucher Number <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="text" name="bill_number" x-model="addBill.bill_number" required
+                               placeholder="e.g. BIL-2026-055"
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Status <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="status" x-model="addBill.status" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="DRAFT">Draft Voucher</option>
+                            <option value="APPROVED">Approved for Payment</option>
+                            <option value="PAID">Settled / Paid</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Row 2: Supplier & PO Reference -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Supplier / Vendor <span class="text-oilred-600">*</span>
+                        </label>
+                        <select name="supplier" x-model="addBill.supplier" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">Select Vendor...</option>
+                            {% for s in suppliers %}
+                            <option value="{{ s.pk }}">{{ s.code }} - {{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Reference PO / Agreement</label>
+                        <input type="text" name="reference_po" x-model="addBill.reference_po"
+                               placeholder="e.g. PO-2026-VAL-09"
+                               class="w-full px-3.5 py-2 font-mono border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Row 3: Project & Currency -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Assigned Project</label>
+                        <select name="project" x-model="addBill.project"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / General Operations</option>
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }} - {{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Currency</label>
+                        <select name="currency" x-model="addBill.currency" @change="calculateAdd()"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="USD">USD - US Dollar ($)</option>
+                            <option value="EGP">EGP - Egyptian Pound (E£)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Modern Dollar Rate & Exchange Calculation (Conditional for USD) -->
+                <div x-show="addBill.currency === 'USD'"
+                     x-transition:enter="transition ease-out duration-200"
+                     x-transition:enter-start="opacity-0 -translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="p-4 rounded-xl bg-gradient-to-r from-blue-50/90 to-indigo-50/60 border border-blue-200 space-y-2">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-blue-900 mb-0.5 flex items-center gap-1.5">
+                                <i data-lucide="circle-dollar-sign" class="w-4 h-4 text-blue-600"></i>
+                                Dollar Exchange Rate (How much is $ now in EGP?) <span class="text-oilred-600">*</span>
+                            </label>
+                            <p class="text-[11px] text-blue-700">Enter today's dollar price in Egyptian Pounds for live conversion</p>
+                        </div>
+                        <div class="w-full sm:w-44 shrink-0">
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-blue-600">E£</span>
+                                <input type="number" step="0.0001" min="0.01" name="exchange_rate"
+                                       x-model="addBill.exchange_rate"
+                                       @input="calculateAdd()"
+                                       placeholder="50.00"
+                                       class="w-full pl-8 pr-3 py-2 text-sm font-mono font-bold text-blue-950 bg-white border border-blue-300 rounded-lg shadow-2xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Live Converted Equivalent -->
+                    <div class="pt-2 border-t border-blue-200/70 flex items-center justify-between text-xs">
+                        <span class="text-blue-800 font-medium">Converted Total Equivalent (@ <span x-text="addBill.exchange_rate || '50.00'"></span> EGP/$):</span>
+                        <span class="font-mono font-bold text-blue-950 text-sm">
+                            E£ <span x-text="addBill.equivalent_egp"></span> EGP
+                        </span>
+                    </div>
+                </div>
+                <template x-if="addBill.currency !== 'USD'">
+                    <input type="hidden" name="exchange_rate" :value="addBill.exchange_rate || '50.00'">
+                </template>
+
+                <!-- Row 4: Chronological Dates -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Bill Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="bill_date" x-model="addBill.bill_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Payment Due Date <span class="text-oilred-600">*</span>
+                        </label>
+                        <input type="date" name="due_date" x-model="addBill.due_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Financial Amounts & Reactive Total Calculation -->
+                <div class="p-4 rounded-xl bg-oil-50/60 border border-oil-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-oil-800 text-xs flex items-center gap-1.5">
+                            <i data-lucide="calculator" class="w-3.5 h-3.5 text-oil-600"></i>
+                            Payable Amount Calculation
+                        </span>
+                        <span class="text-[10px] text-slate-500">
+                            Subtotal + Sales Tax = Total Liability
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Subtotal (<span x-text="addBill.currency === 'USD' ? '$' : 'E£'"></span>) <span class="text-oilred-600">*</span>
+                            </label>
+                            <input type="number" step="0.01" min="0" name="subtotal" x-model="addBill.subtotal" @input="calculateAdd()" required
+                                   class="w-full px-3.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Tax Amount (<span x-text="addBill.currency === 'USD' ? '$' : 'E£'"></span>)
+                            </label>
+                            <input type="number" step="0.01" min="0" name="tax_amount" x-model="addBill.tax_amount" @input="calculateAdd()"
+                                   class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl bg-white focus:outline-none">
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="total_amount" :value="addBill.total_amount">
+
+                    <!-- Live Calculation Visual Preview -->
+                    <div class="p-3 bg-white rounded-xl border border-oil-100 flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Payable Liability</span>
+                        <span class="text-sm font-black text-oil-800 font-mono">
+                            <span x-text="addBill.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="addBill.total_amount"></span>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Notes / Payment Terms -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Notes &amp; Remittance Details</label>
+                    <textarea name="notes" rows="2" x-model="addBill.notes"
+                              placeholder="Vendor payment terms (Net 30/60), bank wire routing, delivery receipt ticket #..."
+                              class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+
+                <!-- Footer Actions -->
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="addModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Record Vendor Bill
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Edit Vendor Bill Modal -->
+    <div x-show="editModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="editModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+             @click.away="editModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Edit Supplier Bill</h3>
+                        <p class="text-[11px] text-slate-400" x-text="'Updating ' + (editBill.bill_number || 'bill...')"></p>
+                    </div>
+                </div>
+                <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div x-show="loadingEdit" class="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-3">
+                <div class="w-8 h-8 border-2 border-oil-200 border-t-oil-800 rounded-full animate-spin"></div>
+                <span class="text-xs font-semibold">Hydrating bill records from server...</span>
+            </div>
+
+            <!-- Edit Form -->
+            <form x-show="!loadingEdit" method="post" :action="'/finance/supplier-payables/' + editBill.id + '/edit/'" class="p-5 space-y-4 text-xs overflow-y-auto">
+                {% csrf_token %}
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Bill / Voucher #</label>
+                        <input type="text" name="bill_number" x-model="editBill.bill_number" required
+                               class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Status</label>
+                        <select name="status" x-model="editBill.status" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="DRAFT">Draft Voucher</option>
+                            <option value="APPROVED">Approved for Payment</option>
+                            <option value="PAID">Settled / Paid</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Supplier / Vendor</label>
+                        <select name="supplier" x-model="editBill.supplier" required
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            {% for s in suppliers %}
+                            <option value="{{ s.pk }}">{{ s.code }} - {{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Reference PO</label>
+                        <input type="text" name="reference_po" x-model="editBill.reference_po"
+                               class="w-full px-3.5 py-2 font-mono border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Assigned Project</label>
+                        <select name="project" x-model="editBill.project"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="">None / General Operations</option>
+                            {% for p in projects %}
+                            <option value="{{ p.pk }}">{{ p.code }} - {{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Currency</label>
+                        <select name="currency" x-model="editBill.currency" @change="calculateEdit()"
+                                class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                            <option value="USD">USD - US Dollar ($)</option>
+                            <option value="EGP">EGP - Egyptian Pound (E£)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Modern Dollar Rate & Exchange Calculation (Conditional for USD) -->
+                <div x-show="editBill.currency === 'USD'"
+                     x-transition:enter="transition ease-out duration-200"
+                     x-transition:enter-start="opacity-0 -translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="p-4 rounded-xl bg-gradient-to-r from-blue-50/90 to-indigo-50/60 border border-blue-200 space-y-2">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-blue-900 mb-0.5 flex items-center gap-1.5">
+                                <i data-lucide="circle-dollar-sign" class="w-4 h-4 text-blue-600"></i>
+                                Dollar Exchange Rate (How much is $ now in EGP?) <span class="text-oilred-600">*</span>
+                            </label>
+                            <p class="text-[11px] text-blue-700">Enter today's dollar price in Egyptian Pounds for live conversion</p>
+                        </div>
+                        <div class="w-full sm:w-44 shrink-0">
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-blue-600">E£</span>
+                                <input type="number" step="0.0001" min="0.01" name="exchange_rate"
+                                       x-model="editBill.exchange_rate"
+                                       @input="calculateEdit()"
+                                       placeholder="50.00"
+                                       class="w-full pl-8 pr-3 py-2 text-sm font-mono font-bold text-blue-950 bg-white border border-blue-300 rounded-lg shadow-2xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Live Converted Equivalent -->
+                    <div class="pt-2 border-t border-blue-200/70 flex items-center justify-between text-xs">
+                        <span class="text-blue-800 font-medium">Converted Total Equivalent (@ <span x-text="editBill.exchange_rate || '50.00'"></span> EGP/$):</span>
+                        <span class="font-mono font-bold text-blue-950 text-sm">
+                            E£ <span x-text="editBill.equivalent_egp"></span> EGP
+                        </span>
+                    </div>
+                </div>
+                <template x-if="editBill.currency !== 'USD'">
+                    <input type="hidden" name="exchange_rate" :value="editBill.exchange_rate || '50.00'">
+                </template>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Bill Date</label>
+                        <input type="date" name="bill_date" x-model="editBill.bill_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Due Date</label>
+                        <input type="date" name="due_date" x-model="editBill.due_date" required
+                               class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Financial Calculation Box -->
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Subtotal (<span x-text="editBill.currency === 'USD' ? '$' : 'E£'"></span>)
+                            </label>
+                            <input type="number" step="0.01" min="0" name="subtotal" x-model="editBill.subtotal" @input="calculateEdit()" required
+                                   class="w-full px-3.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Tax Amount (<span x-text="editBill.currency === 'USD' ? '$' : 'E£'"></span>)
+                            </label>
+                            <input type="number" step="0.01" min="0" name="tax_amount" x-model="editBill.tax_amount" @input="calculateEdit()"
+                                   class="w-full px-3.5 py-2 font-mono font-semibold border border-slate-200 rounded-xl bg-white focus:outline-none">
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="total_amount" :value="editBill.total_amount">
+
+                    <div class="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Payable Liability</span>
+                        <span class="text-sm font-black text-oil-800 font-mono">
+                            <span x-text="editBill.currency === 'USD' ? '$' : 'E£ '"></span><span x-text="editBill.total_amount"></span>
+                        </span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Notes</label>
+                    <textarea name="notes" rows="2" x-model="editBill.notes"
+                              class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none"></textarea>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                    <button type="button" @click="editModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. Delete / Cancel Confirmation Modal (With Locked Protection) -->
+    <div x-show="deleteModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+             @click.away="deleteModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Cancel or Delete Supplier Bill</h3>
+                    <p class="text-[11px] text-slate-500" x-text="deleteBill.bill_number"></p>
+                </div>
+            </div>
+
+            <!-- Locked Deletion State (If Paid) -->
+            <div x-show="deleteBill.is_locked" class="p-5 space-y-4 text-xs">
+                <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3">
+                    <i data-lucide="lock" class="w-5 h-5 text-amber-700 shrink-0 mt-0.5"></i>
+                    <div>
+                        <h4 class="font-bold">Bill Locked from Deletion</h4>
+                        <p class="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                            Supplier bill <strong x-text="deleteBill.bill_number"></strong> is marked as
+                            <span class="font-bold underline">Paid / Settled</span>.
+                            Settled liabilities cannot be removed from the ledger to ensure financial audit compliance.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex justify-end pt-2">
+                    <button type="button" @click="deleteModalOpen = false"
+                            class="px-4 py-2 font-bold bg-slate-800 text-white hover:bg-slate-900 rounded-xl">
+                        Understood
+                    </button>
+                </div>
+            </div>
+
+            <!-- Unlocked Deletion Workflow -->
+            <form x-show="!deleteBill.is_locked" method="post" :action="'/finance/supplier-payables/' + deleteBill.id + '/delete/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-slate-600">
+                    Are you sure you want to proceed with vendor bill <strong class="text-oil-800" x-text="deleteBill.bill_number"></strong> (<span x-text="deleteBill.supplier_name"></span>) for <strong class="font-mono" x-text="'$' + deleteBill.total_amount"></strong>?
+                </p>
+
+                <!-- Deletion Action Selector -->
+                <div class="space-y-2.5">
+                    <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50">
+                        <input type="radio" name="action" value="cancel" x-model="deleteBill.action" class="mt-0.5 text-oil-800 focus:ring-oil-500">
+                        <div>
+                            <span class="block font-bold text-slate-800">Soft Cancellation (Recommended)</span>
+                            <span class="block text-[11px] text-slate-500">Sets bill status to Cancelled. Preserves line items and financial audit trails.</span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3 rounded-xl border border-rose-200 bg-rose-50/30 cursor-pointer hover:bg-rose-50/60">
+                        <input type="radio" name="action" value="hard_delete" x-model="deleteBill.action" class="mt-0.5 text-oilred-600 focus:ring-oilred-500">
+                        <div>
+                            <span class="block font-bold text-oilred-700">Permanent Database Delete</span>
+                            <span class="block text-[11px] text-slate-500">Completely purges record. Automatically falls back to soft cancellation if referenced by protected records.</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="deleteModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                        Confirm Action
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 8. Add Expense Line Item Modal -->
+    <div x-show="addItemModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="addItemModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+             @click.away="addItemModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-oil-100 text-oil-800 flex items-center justify-center">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-oil-800">Add Itemized Expense</h3>
+                        <p class="text-[11px] text-slate-400" x-text="addItem.bill_number"></p>
+                    </div>
+                </div>
+                <button type="button" @click="addItemModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form method="post" :action="'/finance/supplier-payables/' + addItem.bill_id + '/items/create/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="bill" :value="addItem.bill_id">
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Expense Category</label>
+                    <select name="expense_category" x-model="addItem.expense_category" required
+                            class="w-full px-3.5 py-2 font-semibold border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                        <option value="SPARE_PARTS_PROCUREMENT">Spare Parts Procurement</option>
+                        <option value="EQUIPMENT_SUBLEASE">Tubular &amp; Tool Sublease</option>
+                        <option value="FREIGHT_CARRIER">Third-Party Freight Carrier</option>
+                        <option value="MANPOWER_SUBCONTRACT">Manpower Subcontracting</option>
+                        <option value="SITE_SERVICES">Rig Site Technical Services</option>
+                        <option value="OTHER">General Procurement</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Description</label>
+                    <input type="text" name="description" x-model="addItem.description" required
+                           placeholder="e.g. Subcontracted Tool Hire / Carrier Transit Fee"
+                           class="w-full px-3.5 py-2 font-medium border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Quantity</label>
+                        <input type="number" step="0.01" min="0" name="quantity" x-model="addItem.quantity" @input="calculateAddItem()" required
+                               class="w-full px-3.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Unit Cost ($)</label>
+                        <input type="number" step="0.01" min="0" name="unit_cost" x-model="addItem.unit_cost" @input="calculateAddItem()" required
+                               class="w-full px-3.5 py-2 font-mono font-bold text-oil-800 border border-slate-200 rounded-xl focus:border-oil-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Live Subtotal -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <span class="font-bold text-slate-500 uppercase text-[10px]">Calculated Expense Total</span>
+                    <span class="font-mono font-extrabold text-sm text-oil-800">$<span x-text="addItem.total_cost"></span></span>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="addItemModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-5 py-2 font-bold bg-oil-800 text-white hover:bg-oil-900 rounded-xl shadow-2xs">
+                        Add Expense Line
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 9. Delete Expense Line Confirmation Modal -->
+    <div x-show="deleteItemModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oil-950/60 backdrop-blur-sm"
+         @keydown.escape.window="deleteItemModalOpen = false">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden"
+             @click.away="deleteItemModalOpen = false">
+            <div class="p-5 border-b border-slate-100 flex items-center gap-3 bg-rose-50/50">
+                <div class="w-9 h-9 rounded-xl bg-rose-100 text-oilred-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Remove Expense Line</h3>
+                    <p class="text-[10px] text-slate-500" x-text="deleteItem.bill_number"></p>
+                </div>
+            </div>
+
+            <form method="post" :action="'/finance/supplier-payables/items/' + deleteItem.id + '/delete/'" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-slate-600 leading-relaxed">
+                    Are you sure you want to delete <strong class="text-oil-800" x-text="deleteItem.description"></strong>?
+                    The supplier bill subtotal and total payable liability will be automatically recalculated.
+                </p>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="deleteItemModalOpen = false"
+                            class="px-4 py-2 font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 font-bold bg-oilred-600 hover:bg-oilred-700 text-white rounded-xl shadow-2xs">
+                        Remove Line
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
